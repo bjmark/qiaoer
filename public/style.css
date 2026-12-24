@@ -353,7 +353,7 @@ textarea:focus-visible { outline: none; }
 #wordInput::placeholder {
   color: var(--muted);
   font-weight: 400;
-  opacity: 1;
+  opacity: .5;
 }
 
 .compose-foot {
