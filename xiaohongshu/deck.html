@@ -1,0 +1,549 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1242, initial-scale=1">
+  <title>巧儿 · 小红书图卡</title>
+  <link rel="icon" href="../public/icon.svg" type="image/svg+xml">
+  <style>
+    :root {
+      --paper: #f3f0e6;
+      --paper-bright: #faf8f1;
+      --ink: #2f3a33;
+      --ink-soft: #5d6a60;
+      --muted: #647267;
+      --moss: #415648;
+      --moss-2: #5d7464;
+      --mist: #dfe7db;
+      --line: rgba(47, 58, 51, .15);
+      --line-strong: rgba(47, 58, 51, .29);
+      --seal: #b2644e;
+      --serif: "Songti SC", "STSong", "Noto Serif CJK SC", "Noto Serif SC", "Source Han Serif SC", serif;
+      --sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 1242px; height: 1656px; overflow: hidden; background: var(--paper); }
+    body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+
+    .slide {
+      display: none;
+      position: relative;
+      width: 1242px;
+      height: 1656px;
+      overflow: hidden;
+      color: var(--ink);
+      background-color: var(--paper);
+      background-image:
+        radial-gradient(760px 560px at 104% -4%, rgba(220, 232, 217, .92), transparent 68%),
+        radial-gradient(730px 560px at -13% 105%, rgba(231, 227, 212, .82), transparent 70%);
+      font-family: var(--sans);
+    }
+    .slide.active { display: block; }
+
+    .slide::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      opacity: .22;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.86' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.34 0 0 0 0 0.38 0 0 0 0 0.34 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    .moon {
+      position: absolute;
+      z-index: 0;
+      border: 2px solid rgba(93, 116, 100, .10);
+      border-radius: 50%;
+      background: radial-gradient(circle at 38% 34%, rgba(219, 231, 216, .80), rgba(223, 233, 220, .27) 59%, transparent 72%);
+      pointer-events: none;
+    }
+
+    .inner {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      height: 100%;
+      padding: 68px 92px 58px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .top {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 50px;
+    }
+    .brand { display: flex; align-items: center; gap: 18px; }
+    .brand-mark {
+      width: 50px;
+      height: 50px;
+      display: grid;
+      place-items: center;
+      border-radius: 4px;
+      background: var(--moss);
+      color: var(--paper-bright);
+      font-family: var(--serif);
+      font-size: 29px;
+      font-weight: 600;
+      line-height: 1;
+      transform: rotate(-3deg);
+    }
+    .brand-word {
+      font-family: var(--serif);
+      font-size: 31px;
+      font-weight: 600;
+      letter-spacing: .22em;
+      line-height: 1;
+    }
+    .top-note {
+      color: var(--muted);
+      font-size: 24px;
+      line-height: 1.4;
+      letter-spacing: .13em;
+    }
+
+    .content { flex: 1 1 auto; min-height: 0; padding-top: 50px; }
+
+    .kicker {
+      display: flex;
+      align-items: center;
+      gap: 15px;
+      margin-bottom: 22px;
+      color: var(--moss);
+      font-size: 28px;
+      line-height: 1.5;
+      letter-spacing: .16em;
+    }
+    .kicker::before { content: ""; width: 32px; height: 1px; background: var(--moss); opacity: .55; }
+
+    .display {
+      font-family: var(--serif);
+      color: var(--ink);
+      font-size: 132px;
+      font-weight: 600;
+      line-height: 1.34;
+      letter-spacing: .005em;
+    }
+
+    .lead {
+      color: var(--ink-soft);
+      font-size: 41px;
+      line-height: 1.92;
+      letter-spacing: .01em;
+    }
+    .body-copy {
+      color: var(--ink-soft);
+      font-size: 38px;
+      line-height: 1.92;
+      letter-spacing: .01em;
+    }
+    .statement {
+      color: var(--moss);
+      font-family: var(--serif);
+      font-size: 57px;
+      font-weight: 500;
+      line-height: 1.82;
+      letter-spacing: .01em;
+    }
+
+    .foot {
+      flex: 0 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding-top: 20px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 22px;
+      line-height: 1.5;
+      letter-spacing: .1em;
+    }
+    .foot .folio { letter-spacing: .18em; font-variant-numeric: tabular-nums; }
+
+    /* ── 01 封面 ─────────────────────────────── */
+
+    .cover .moon { top: -150px; right: -130px; width: 790px; height: 790px; }
+    .cover .content { position: relative; padding-top: 56px; }
+    .cover-title {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: 126px;
+      font-weight: 600;
+      line-height: 1.34;
+      letter-spacing: .005em;
+    }
+    .cover-lede {
+      margin-top: 32px;
+      color: var(--ink-soft);
+      font-size: 42px;
+      line-height: 1.9;
+      letter-spacing: .02em;
+    }
+    .cover-topics {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      margin-top: 45px;
+      color: var(--muted);
+      font-size: 26px;
+      letter-spacing: .14em;
+    }
+    .cover-topics i { color: var(--seal); font-style: normal; font-size: 24px; }
+    .cover-shot {
+      position: absolute;
+      top: 108px;
+      right: 0;
+      width: 420px;
+    }
+    .phone {
+      display: block;
+      overflow: hidden;
+      border: 1px solid rgba(47, 58, 51, .22);
+      border-radius: 30px;
+      background: var(--paper-bright);
+      box-shadow: 0 28px 64px rgba(47, 58, 51, .14), 0 4px 12px rgba(47, 58, 51, .07);
+    }
+    .phone img { display: block; width: 100%; height: auto; }
+    .phone.crop { border-radius: 28px; }
+
+    /* ── 02 初心 ─────────────────────────────── */
+
+    .s2 .moon { top: 470px; right: -210px; width: 680px; height: 680px; }
+    .s2 { --line-accent: rgba(65, 86, 72, .35); }
+    .s2 .lead { margin-top: 44px; }
+    .s2 .statement {
+      position: relative;
+      margin-top: 70px;
+      padding-left: 37px;
+    }
+    .s2 .statement::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 17px;
+      bottom: 17px;
+      width: 3px;
+      background: var(--moss);
+      opacity: .42;
+    }
+    .two-dots { position: absolute; right: 0; bottom: 172px; display: flex; align-items: center; gap: 20px; transform: rotate(-10deg); }
+    .two-dots span { width: 19px; height: 19px; border-radius: 50%; border: 2px solid var(--moss-2); opacity: .55; }
+    .two-dots span:last-child { border-color: var(--seal); background: var(--seal); opacity: .8; }
+    .two-dots i { width: 68px; height: 1px; background: var(--line-strong); }
+
+    /* ── 03 创意 ─────────────────────────────── */
+
+    .s3 .moon { top: 100px; right: -270px; width: 600px; height: 600px; opacity: .8; }
+    .s3 .lead { margin-top: 44px; }
+    .s3 .body-copy { margin-top: 18px; }
+    .pair-art {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      margin-top: 52px;
+    }
+    .word-slip {
+      flex: 0 0 386px;
+      height: 170px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--line-strong);
+      border-radius: 3px;
+      background: rgba(250, 248, 241, .54);
+      color: var(--ink);
+      font-family: var(--serif);
+      font-size: 67px;
+      font-weight: 600;
+      letter-spacing: .06em;
+    }
+    .word-link { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    .word-link span { flex: 1; width: 1px; min-height: 47px; background: var(--line-strong); }
+    .word-link i {
+      width: 54px;
+      height: 54px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--line-strong);
+      border-radius: 50%;
+      background: var(--paper);
+      color: var(--moss);
+      font-family: var(--serif);
+      font-size: 23px;
+      font-style: normal;
+      line-height: 1;
+    }
+    .art-caption { margin-top: 18px; color: var(--muted); font-size: 26px; letter-spacing: .1em; text-align: center; }
+
+    /* ── 04 设计 ─────────────────────────────── */
+
+    .s4 .moon { top: -60px; right: -280px; width: 640px; height: 640px; }
+    .s4 .lead { margin-top: 32px; }
+    .specimen {
+      display: flex;
+      align-items: baseline;
+      gap: 24px;
+      margin-top: 40px;
+      padding: 27px 0 26px;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+    }
+    .specimen span { flex: 0 0 auto; color: var(--moss); font-size: 25px; letter-spacing: .17em; }
+    .specimen p {
+      color: var(--ink);
+      font-family: var(--serif);
+      font-size: 65px;
+      font-weight: 600;
+      line-height: 1.4;
+      letter-spacing: .03em;
+    }
+    .palette { display: flex; gap: 42px; margin-top: 37px; }
+    .tone { width: 218px; }
+    .tone i {
+      display: block;
+      width: 96px;
+      height: 96px;
+      margin-bottom: 15px;
+      border: 1px solid rgba(47, 58, 51, .20);
+      border-radius: 50%;
+    }
+    .tone b { display: block; color: var(--ink); font-family: var(--serif); font-size: 31px; font-weight: 600; line-height: 1.4; }
+    .tone small { display: block; margin-top: 2px; color: var(--muted); font-size: 21px; line-height: 1.5; letter-spacing: .06em; }
+    .design-line { margin-top: 30px; color: var(--moss); font-family: var(--serif); font-size: 43px; line-height: 1.7; letter-spacing: .03em; }
+
+    /* ── 05 界面 01 / 02 ───────────────────────── */
+
+    .s5 .content { padding-top: 36px; }
+    .s5 h2 { margin: 0; font-family: var(--serif); font-size: 117px; font-weight: 600; line-height: 1.4; letter-spacing: .01em; }
+    .s5 .lead { margin-top: 15px; font-size: 37px; line-height: 1.82; }
+    .duo { display: flex; gap: 34px; justify-content: center; margin-top: 26px; }
+    .phone-block { width: 420px; }
+    .phone-block figcaption {
+      margin-bottom: 10px;
+      color: var(--muted);
+      font-size: 25px;
+      line-height: 1.5;
+      letter-spacing: .12em;
+      text-align: center;
+    }
+    .phone-block figcaption b { color: var(--moss); font-weight: 500; margin-right: 9px; }
+
+    /* ── 06 界面 03 ───────────────────────────── */
+
+    .s6 h2 { margin: 0; font-family: var(--serif); font-size: 119px; font-weight: 600; line-height: 1.35; letter-spacing: .01em; }
+    .split { display: flex; align-items: flex-start; gap: 44px; margin-top: 32px; }
+    .split-copy { flex: 1; min-width: 0; padding-top: 14px; }
+    .split-copy .body-copy { font-size: 35px; line-height: 1.92; }
+    .split-copy .side-note { margin-top: 44px; color: var(--moss); font-family: var(--serif); font-size: 45px; line-height: 1.75; letter-spacing: .03em; }
+    .split-shot { flex: 0 0 560px; width: 560px; }
+    .split.reverse { flex-direction: row-reverse; gap: 48px; }
+    .split.reverse .split-shot { flex-basis: 500px; width: 500px; }
+    .s7 h2 { margin: 0; font-family: var(--serif); font-size: 119px; font-weight: 600; line-height: 1.35; letter-spacing: .01em; }
+    .s7 .split-copy { padding-top: 23px; }
+    .s7 .split-copy .body-copy { font-size: 36px; }
+    .s7 .split-copy .side-note { margin-top: 55px; font-size: 50px; }
+
+    /* ── 08 收尾 ─────────────────────────────── */
+
+    .s8 .moon { top: 240px; right: -300px; width: 830px; height: 830px; }
+    .s8 .content { display: flex; flex-direction: column; }
+    .s8 .lead { margin-top: 42px; font-size: 40px; }
+    .s8 .statement { margin-top: 38px; font-size: 55px; }
+    .s8 .final-question {
+      margin-top: auto;
+      padding-top: 46px;
+      color: var(--ink);
+      font-family: var(--serif);
+      font-size: 67px;
+      font-weight: 600;
+      line-height: 1.68;
+      letter-spacing: .02em;
+      padding-bottom: 42px;
+    }
+    .s8 .final-question span { color: var(--moss); }
+    .s8 .final-question::before { content: ""; display: block; width: 38px; height: 3px; margin-bottom: 28px; background: var(--seal); opacity: .7; }
+  </style>
+</head>
+<body>
+
+<!-- 01 ─ 封面 -->
+<section class="slide cover" id="s1">
+  <div class="moon"></div>
+  <div class="inner">
+    <header class="top">
+      <div class="brand"><span class="brand-mark">巧</span><span class="brand-word">巧儿</span></div>
+      <div class="top-note">一个关于「碰巧」的设计实验</div>
+    </header>
+    <div class="content">
+      <p class="kicker">巧儿 · 实验手记</p>
+      <h1 class="cover-title">如果相遇，<br>可以更巧。</h1>
+      <p class="cover-lede">把此刻，写成一个词。<br>然后，等一个刚刚好的呼应。</p>
+      <p class="cover-topics">初心 <i>·</i> 创意 <i>·</i> 设计 <i>·</i> 留白</p>
+      <figure class="cover-shot"><div class="phone"><img src="../screenshots/01-idle-mobile.png" alt="巧儿的落笔界面"></div></figure>
+    </div>
+    <footer class="foot"><span>巧儿 · 关于「碰巧」的小实验</span><span class="folio">01 / 08</span></footer>
+  </div>
+</section>
+
+<!-- 02 ─ 初心 -->
+<section class="slide s2" id="s2">
+  <div class="moon"></div>
+  <div class="inner">
+    <header class="top">
+      <div class="brand"><span class="brand-mark">巧</span><span class="brand-word">巧儿</span></div>
+      <div class="top-note">01 — 初心</div>
+    </header>
+    <div class="content">
+      <h2 class="display">不是更准。<br>是更巧。</h2>
+      <p class="lead">推荐总在猜「你可能喜欢」。<br>巧儿想试的是另一件事——</p>
+      <p class="statement">把「巧」当作目标，<br>而不是把「像」当作答案。</p>
+      <div class="two-dots" aria-hidden="true"><span></span><i></i><span></span></div>
+    </div>
+    <footer class="foot"><span>不追求更多，只研究「刚好」。</span><span class="folio">02 / 08</span></footer>
+  </div>
+</section>
+
+<!-- 03 ─ 创意 -->
+<section class="slide s3" id="s3">
+  <div class="moon"></div>
+  <div class="inner">
+    <header class="top">
+      <div class="brand"><span class="brand-mark">巧</span><span class="brand-word">巧儿</span></div>
+      <div class="top-note">02 — 创意</div>
+    </header>
+    <div class="content">
+      <h2 class="display">一个词，<br>就够了。</h2>
+      <p class="lead">不问头像，不问简介，<br>也不要求你把喜欢的东西列成清单。</p>
+      <p class="body-copy">一个刚冒出来的词，<br>可能比一份完整的资料，<br>更接近此刻的你。</p>
+      <div class="pair-art">
+        <div class="word-slip">山茶</div>
+        <div class="word-link" aria-hidden="true"><span></span><i>巧</i><span></span></div>
+        <div class="word-slip">月亮</div>
+      </div>
+      <p class="art-caption">先有一个词。再等另一个。</p>
+    </div>
+    <footer class="foot"><span>巧儿 · 关于「碰巧」的小实验</span><span class="folio">03 / 08</span></footer>
+  </div>
+</section>
+
+<!-- 04 ─ 设计 -->
+<section class="slide s4" id="s4">
+  <div class="moon"></div>
+  <div class="inner">
+    <header class="top">
+      <div class="brand"><span class="brand-mark">巧</span><span class="brand-word">巧儿</span></div>
+      <div class="top-note">03 — 设计</div>
+    </header>
+    <div class="content">
+      <h2 class="display">把界面，<br>收成一张纸。</h2>
+      <p class="lead">颜色收一点，装饰少一点，字大一点。<br>一轮淡月，一笔未合拢的圆；<br>剩下的，交给留白。</p>
+      <div class="specimen"><span>宋体</span><p>此刻，你在想什么？</p></div>
+      <div class="palette">
+        <div class="tone"><i style="background:#f3f0e6"></i><b>米纸</b><small>PAPER</small></div>
+        <div class="tone"><i style="background:#415648"></i><b>墨绿</b><small>MOSS</small></div>
+        <div class="tone"><i style="background:#dfe7db"></i><b>淡青</b><small>MIST</small></div>
+        <div class="tone"><i style="background:#b2644e"></i><b>朱砂</b><small>SEAL</small></div>
+      </div>
+    </div>
+    <footer class="foot"><span>少一点解释，多一点呼吸。</span><span class="folio">04 / 08</span></footer>
+  </div>
+</section>
+
+<!-- 05 ─ 界面 01 / 02 -->
+<section class="slide s5" id="s5">
+  <div class="inner">
+    <header class="top">
+      <div class="brand"><span class="brand-mark">巧</span><span class="brand-word">巧儿</span></div>
+      <div class="top-note">界面 — 01 / 02</div>
+    </header>
+    <div class="content">
+      <h2>先写下一个词。</h2>
+      <p class="lead">没有注册，也没有标准答案。<br>输入框是一条线；点下「落笔」，词就留下。</p>
+      <div class="duo">
+        <figure class="phone-block">
+          <figcaption><b>01</b>落笔</figcaption>
+          <div class="phone"><img src="../screenshots/01-idle-mobile.png" alt="落笔界面"></div>
+        </figure>
+        <figure class="phone-block">
+          <figcaption><b>02</b>等一个回音</figcaption>
+          <div class="phone"><img src="assets/waiting-with-other.png" alt="等待回音界面"></div>
+        </figure>
+      </div>
+    </div>
+    <footer class="foot"><span>巧儿 · 关于「碰巧」的小实验</span><span class="folio">05 / 08</span></footer>
+  </div>
+</section>
+
+<!-- 06 ─ 界面 03 -->
+<section class="slide s6" id="s6">
+  <div class="inner">
+    <header class="top">
+      <div class="brand"><span class="brand-mark">巧</span><span class="brand-word">巧儿</span></div>
+      <div class="top-note">界面 — 03</div>
+    </header>
+    <div class="content">
+      <h2>先给相遇，<br>一个理由。</h2>
+      <div class="split">
+        <div class="split-copy">
+          <p class="body-copy">巧儿让 AI 从此刻的词里，<br>找一个「近得有理、<br>远得出奇」的联系，<br>再把它写成一句话。</p>
+          <p class="side-note">不是分数，<br>是理由。</p>
+        </div>
+        <figure class="split-shot phone crop"><img src="assets/room-reason-crop.png" alt="巧儿写下的相遇理由界面"></figure>
+      </div>
+    </div>
+    <footer class="foot"><span>巧儿 · 关于「碰巧」的小实验</span><span class="folio">06 / 08</span></footer>
+  </div>
+</section>
+
+<!-- 07 ─ 界面 04 -->
+<section class="slide s7" id="s7">
+  <div class="inner">
+    <header class="top">
+      <div class="brand"><span class="brand-mark">巧</span><span class="brand-word">巧儿</span></div>
+      <div class="top-note">界面 — 04</div>
+    </header>
+    <div class="content">
+      <h2>也允许它，<br>安静结束。</h2>
+      <div class="split reverse">
+        <figure class="split-shot phone crop"><img src="assets/ended-crop.png" alt="这一页，先合上"></figure>
+        <div class="split-copy">
+          <p class="body-copy">十分钟没有回音，就各自散去。<br>不追问，不挽留，<br>只留一句：</p>
+          <p class="side-note">「这一页，<br>先合上。」</p>
+        </div>
+      </div>
+    </div>
+    <footer class="foot"><span>留白，也包括告别。</span><span class="folio">07 / 08</span></footer>
+  </div>
+</section>
+
+<!-- 08 ─ 收尾 -->
+<section class="slide s8" id="s8">
+  <div class="moon"></div>
+  <div class="inner">
+    <header class="top">
+      <div class="brand"><span class="brand-mark">巧</span><span class="brand-word">巧儿</span></div>
+      <div class="top-note">尾声 — 继续实验</div>
+    </header>
+    <div class="content">
+      <h2 class="display" style="font-size:122px">先不急着，<br>有答案。</h2>
+      <p class="lead">巧儿是一个关于「碰巧」的设计实验。<br>想试的，不是猜中你——</p>
+      <p class="statement">是两个普通的词，<br>能不能碰出一点<br>意想不到的巧。</p>
+      <p class="final-question">如果换你，<br>此刻会写下<span>什么</span>？</p>
+    </div>
+    <footer class="foot"><span>巧儿 · 关于「碰巧」的小实验</span><span class="folio">08 / 08</span></footer>
+  </div>
+</section>
+
+<script>
+  (() => {
+    const slides = [...document.querySelectorAll('.slide')];
+    const n = Number(new URLSearchParams(location.search).get('slide') || 1);
+    slides.forEach((slide, i) => slide.classList.toggle('active', i === n - 1));
+    window.showSlide = index => slides.forEach((slide, i) => slide.classList.toggle('active', i === index));
+  })();
+</script>
+</body>
+</html>

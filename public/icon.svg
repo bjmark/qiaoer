@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="巧儿">
+  <rect width="512" height="512" rx="111" fill="#f3f0e6"/>
+  <path d="M397 351 A170 170 0 1 1 395 159" fill="none" stroke="#a6b8a8" stroke-width="3.4" stroke-linecap="round" opacity=".86"/>
+  <circle cx="370" cy="131" r="15.3" fill="#b2644e"/>
+  <text x="256" y="345" text-anchor="middle" font-family="Songti SC, STSong, Noto Serif CJK SC, serif" font-size="238" font-weight="700" fill="#415648">巧</text>
+</svg>

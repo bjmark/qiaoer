@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="zh-CN" data-build="__QIAOER_BUILD__">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#f3f0e6">
+  <meta name="description" content="写下一个词，此刻另一个人也写下。巧儿用 AI 从此刻等候的人中，替你遇见恰好呼应的一个，让你们安静说说话。">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>巧儿 · 碰巧了</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js?v=__QIAOER_BUILD__"></script>
+</head>
+<body data-stage="loading">
+  <div class="site">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="巧儿">
+        <span class="brand-mark" aria-hidden="true">巧</span>
+        <span class="brand-word">巧儿</span>
+      </a>
+      <button class="how-link" id="howBtn" type="button">怎么玩</button>
+    </header>
+
+    <div class="offline" id="offline" role="status" hidden>暂时断开了，正在重连…</div>
+
+    <main class="main">
+      <section class="stage stage-loading" id="stage-loading" aria-live="polite">
+        <div class="loading-seal" aria-hidden="true"></div>
+        <p id="loadingMsg">铺开一张纸，稍等片刻。</p>
+      </section>
+
+      <section class="stage stage-idle" id="stage-idle" hidden>
+        <p class="eyebrow">
+          <span class="pulse-dot" aria-hidden="true"></span>
+          <span id="poolText">此刻还没有人，你是第一个</span>
+        </p>
+        <h1 class="hero">此刻，<br>你在<span class="hero-em">想</span>什么？</h1>
+        <p class="lede">写下一个词，或一句话。巧儿会从此刻也在等候的人里，替你遇见那个恰好呼应的人。</p>
+
+        <form class="word-form" id="wordForm" novalidate>
+          <div class="word-panel">
+            <label class="sr-only" for="wordInput">一个词，或一句话</label>
+            <textarea id="wordInput" name="word" rows="1" maxlength="80" placeholder="写一个词，或一句话" autocomplete="off" autocapitalize="off" enterkeyhint="send" aria-describedby="wordHint"></textarea>
+            <div class="compose-foot">
+              <span class="count" id="wordCount" aria-hidden="true">0 / 80</span>
+              <button class="throw-btn" id="wordSubmit" type="submit">落笔</button>
+            </div>
+          </div>
+          <p class="form-error" id="wordError" role="alert"></p>
+          <p class="sr-only" id="wordHint">最多八十字。一个词，或一句话都可以。</p>
+        </form>
+
+        <ul class="facts" aria-label="巧儿的规矩">
+          <li>不注册</li>
+          <li>不署名</li>
+          <li>十分钟自然散场</li>
+        </ul>
+
+        <div class="landing-note">
+          <span class="note-seal" aria-hidden="true"></span>
+          <p>巧儿不是人。巧儿，是刚好遇见。</p>
+        </div>
+      </section>
+
+      <section class="stage stage-waiting" id="stage-waiting" hidden>
+        <p class="eyebrow">你的词，已经落在纸上</p>
+        <div class="wait-card">
+          <div class="orbit" aria-hidden="true"><span class="orbit-dot"></span></div>
+          <p class="wait-label">你写下</p>
+          <p class="wait-word" id="waitWord"></p>
+        </div>
+        <h2 class="wait-title">等一等，<br>看看谁会说“真巧”。</h2>
+        <p class="wait-detail" id="waitCount">此刻只你一个，再等一会儿。</p>
+        <div class="wait-timer">
+          <span>留给相遇的时间</span>
+          <b id="waitTime">10:00</b>
+        </div>
+        <p class="wait-tip" id="waitHint">把链接递给一位朋友，请他写下一个词。</p>
+        <p class="ai-note" id="aiNote" hidden>巧儿方才走神了，正在重新想。</p>
+        <div class="wait-actions">
+          <button class="text-btn accent" id="shareBtn" type="button">邀一位朋友</button>
+          <button class="text-btn quiet" id="cancelBtn" type="button">收回这个词</button>
+        </div>
+      </section>
+
+      <section class="stage stage-room" id="stage-room" hidden>
+        <div class="room-scroll" id="roomScroll">
+          <header class="room-head" id="roomHead">
+            <p class="room-pair" aria-label="你们俩的词">
+              <span id="roomYourWord"></span><i aria-hidden="true">·</i><span id="roomTheirWord"></span>
+            </p>
+            <p class="room-timer" role="timer" id="roomTimer">
+              <span class="timer-word">余时</span><b id="roomTime">10:00</b>
+            </p>
+            <button class="room-menu-btn" id="roomMenuBtn" type="button" aria-label="更多">···</button>
+            <span class="timer-rail" aria-hidden="true"><i id="timerBar"></i></span>
+          </header>
+
+          <section class="match-intro" aria-label="你们是怎么连起来的">
+            <p class="kicker">相遇的缘由</p>
+            <div class="pair">
+              <div class="pair-side">
+                <span class="pair-label">你写下</span>
+                <p id="pairMine"></p>
+              </div>
+              <div class="thread" aria-hidden="true"><span></span><i>巧</i><span></span></div>
+              <div class="pair-side">
+                <span class="pair-label">对方写下</span>
+                <p id="pairTheirs"></p>
+              </div>
+            </div>
+
+            <blockquote class="reason">
+              <span class="reason-label">巧儿说</span>
+              <p id="roomReason"></p>
+            </blockquote>
+            <div class="verdicts" id="verdicts">
+              <span class="verdict-prompt">这句话，像不像你们？</span>
+              <button class="verdict" type="button" data-say="像。">像</button>
+              <button class="verdict" type="button" data-say="不太像。">不太像</button>
+            </div>
+          </section>
+
+          <div class="chat" id="chatMessages" aria-live="polite" aria-label="聊天消息"></div>
+          <div class="new-msg-wrap" id="newMsgBtnWrap" hidden>
+            <button class="new-msg-btn" id="newMsgBtn" type="button">还有新的动静 ↓</button>
+          </div>
+          <p class="chat-empty" id="chatEmpty">茶还温着，慢慢说。<br><span>谁先开口都好。</span></p>
+        </div>
+
+        <form class="composer" id="messageForm" novalidate>
+          <div class="composer-box">
+            <button class="invite-entry" id="inviteBtn" type="button" aria-label="邀请对方一起做点什么">
+              <span aria-hidden="true">＋</span><span>一起</span>
+            </button>
+            <label class="sr-only" for="messageInput">说点什么</label>
+            <textarea id="messageInput" rows="1" maxlength="500" placeholder="慢慢说…" autocomplete="off" enterkeyhint="send"></textarea>
+            <button class="send-btn" id="sendBtn" type="submit" aria-label="发送">寄</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="stage stage-activity" id="stage-activity" hidden>
+        <div class="activity-scroll" id="activityScroll">
+          <header class="activity-head">
+            <div class="activity-head-copy">
+              <p class="activity-overline">
+                <span class="activity-mark" id="activityMark" aria-hidden="true"></span>
+                <span id="activityName">一起</span>
+              </p>
+              <p class="activity-words" id="activityWords"></p>
+            </div>
+            <button class="room-menu-btn" id="activityMenuBtn" type="button" aria-label="更多">···</button>
+          </header>
+
+          <div class="activity-body">
+            <div class="duet-view" id="duetView">
+              <div class="duet-countdown" id="duetCountdown">
+                <p class="duet-kicker">你们俩，准备好耳朵</p>
+                <div class="duet-count" id="duetCount" aria-live="polite">5</div>
+                <p class="duet-lead">第一段马上开始</p>
+              </div>
+
+              <div class="duet-listen" id="duetListen" hidden>
+                <ol class="duet-dots" id="duetDots" aria-hidden="true"></ol>
+                <div class="duet-disc" id="duetDisc" aria-hidden="true"><span></span></div>
+                <p class="duet-pos" id="duetPos"></p>
+                <h2 class="duet-track" id="duetTrack"></h2>
+                <p class="duet-artist" id="duetArtist"></p>
+                <p class="duet-hint" id="duetHint">先听。第十秒可以表态。</p>
+
+                <div class="duet-roster" aria-live="polite">
+                  <div class="duet-chip"><span>你</span><b id="duetMineChoice">还没选</b></div>
+                  <div class="duet-chip"><span>对方</span><b id="duetTheirChoice">还没选</b></div>
+                </div>
+
+                <div class="duet-choices" id="duetChoices" data-open="false" aria-label="你的感觉">
+                  <button class="duet-choice" type="button" data-duet-choice="like" disabled><span aria-hidden="true"></span>喜欢</button>
+                  <button class="duet-choice" type="button" data-duet-choice="dislike" disabled><span aria-hidden="true"></span>不喜欢</button>
+                  <button class="duet-choice" type="button" data-duet-choice="meh" disabled><span aria-hidden="true"></span>没感觉</button>
+                </div>
+                <button class="duet-audio-unblock" id="duetAudioUnblock" type="button" hidden>声音被浏览器按住了，点这里继续听</button>
+              </div>
+            </div>
+
+            <div class="unison-view" id="unisonView" hidden>
+              <div class="textgame-top">
+                <span id="unisonPos"></span>
+                <span class="textgame-clock" id="unisonClock"></span>
+              </div>
+              <ol class="duet-dots textgame-dots" id="unisonDots" aria-hidden="true"></ol>
+              <p class="textgame-kicker">同一道题</p>
+              <h2 class="unison-prompt" id="unisonPrompt"></h2>
+              <div class="unison-answering" id="unisonAnswering">
+                <p class="unison-lead">各自悄悄写。翻开之前，谁也看不见谁的。</p>
+                <form class="unison-form" id="unisonForm" novalidate>
+                  <label class="sr-only" for="unisonInput">你的答案</label>
+                  <div class="unison-box">
+                    <input class="unison-input" id="unisonInput" type="text" maxlength="24" placeholder="一个词，或者一句话…" autocomplete="off" enterkeyhint="done">
+                    <span class="unison-count" id="unisonCount" aria-hidden="true">0 / 24</span>
+                  </div>
+                  <button class="unison-submit" id="unisonSubmit" type="submit">写下</button>
+                </form>
+                <p class="unison-status" id="unisonStatus" aria-live="polite"></p>
+              </div>
+              <div class="unison-reveal" id="unisonReveal" hidden>
+                <div class="unison-answers">
+                  <article class="unison-paper mine">
+                    <span class="unison-who">你</span>
+                    <p id="unisonMineAnswer"></p>
+                  </article>
+                  <article class="unison-paper theirs">
+                    <span class="unison-who">对方</span>
+                    <p id="unisonTheirAnswer"></p>
+                  </article>
+                </div>
+                <p class="unison-verdict" id="unisonVerdict" aria-live="polite"></p>
+                <button class="unison-next" id="unisonNext" type="button">下一题</button>
+              </div>
+            </div>
+
+            <div class="relay-view" id="relayView" hidden>
+              <div class="textgame-top">
+                <span id="relayProgress"></span>
+              </div>
+              <div class="relay-story" id="relayStory" aria-live="polite"></div>
+              <div class="relay-write">
+                <p class="relay-turn" id="relayTurn" aria-live="polite"></p>
+                <form class="relay-form" id="relayForm" novalidate>
+                  <label class="sr-only" for="relayInput">接一句</label>
+                  <div class="relay-box">
+                    <input class="relay-input" id="relayInput" type="text" maxlength="30" placeholder="接一句，让故事继续…" autocomplete="off" enterkeyhint="send">
+                    <span class="relay-count" id="relayCount" aria-hidden="true">0 / 30</span>
+                  </div>
+                  <button class="relay-submit" id="relaySubmit" type="submit">接上</button>
+                </form>
+                <p class="relay-hint" id="relayHint">一句就好，三十个字以内。</p>
+              </div>
+            </div>
+
+            <div class="activity-unknown" id="activityUnknown" hidden>
+              <p class="activity-unknown-lead">这个活动，这一页还不认识。</p>
+              <p class="activity-unknown-sub">页面是旧的，刷新一下就能接上。</p>
+              <button class="primary-btn" id="activityReloadBtn" type="button">刷新这一页</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="activity-foot">
+          <p class="duet-credit" id="duetCredit">感谢 iTunes 提供音源</p>
+          <button class="text-btn quiet" id="activityStopBtn" type="button">先不听了</button>
+        </div>
+      </section>
+
+      <section class="stage stage-ended" id="stage-ended" hidden>
+        <div class="ended-seal" aria-hidden="true"></div>
+        <h2 id="endedTitle">这一页，先合上。</h2>
+        <p class="ended-lede" id="endedLede">这一场相遇，就到这里。</p>
+        <div class="ended-card">
+          <p class="ended-label">你们的两个词</p>
+          <p class="ended-words"><span id="endedMine"></span><em aria-hidden="true">·</em><span id="endedTheirs"></span></p>
+          <p class="ended-reason" id="endedReason"></p>
+        </div>
+        <p class="ended-meta" id="endedMeta"></p>
+        <button class="primary-btn" id="againBtn" type="button">再写一个词</button>
+        <p class="fineprint">说过的话，不留痕。</p>
+      </section>
+    </main>
+
+    <footer class="site-foot" aria-hidden="true">无巧不成书</footer>
+  </div>
+
+  <dialog class="sheet" id="howDialog" aria-labelledby="howTitle">
+    <div class="sheet-inner">
+      <button class="sheet-close" type="button" data-close="howDialog" aria-label="关闭">×</button>
+      <p class="sheet-kicker">怎么玩</p>
+      <h2 id="howTitle">就这样，相遇。</h2>
+      <ol class="how-steps">
+        <li><b>01</b><div><strong>写下一个词</strong><p>一个词，一句话，都可以。不必注册，也不署名。</p></div></li>
+        <li><b>02</b><div><strong>巧儿替你留意</strong><p>它从此刻也在等的人里，挑一个恰好呼应的。不一定相像，却有一层意外又妥帖的联系。</p></div></li>
+        <li><b>03</b><div><strong>看看缘由，慢慢聊</strong><p>你们会先读到巧儿写下的那一点巧。聊得投缘，还能递一张「一起」的邀请。若十分钟无人开口，便各自散去。</p></div></li>
+      </ol>
+      <div class="how-fine">
+        <p>巧儿会用 AI 读你的词，也由它写下相遇的缘由。词语只作这一次匹配；聊天在散场时删除。</p>
+        <p>这是匿名聊天。别写下能辨认出你的信息。若感到不适，点右上角的「···」举报并离开。</p>
+      </div>
+      <p class="how-quote">“无巧不成书。”</p>
+      <button class="primary-btn" type="button" data-close="howDialog">知道了</button>
+    </div>
+  </dialog>
+
+  <dialog class="sheet sheet-menu" id="roomMenuDialog" aria-labelledby="menuTitle">
+    <div class="sheet-inner">
+      <p class="sheet-kicker">这一场相遇</p>
+      <h2 id="menuTitle">要合上这一页了吗？</h2>
+      <div class="menu-actions">
+        <button class="menu-action" id="leaveBtn" type="button">
+          <strong>离开这场相遇</strong>
+          <span>你们都会离开，刚才的话不会留下。</span>
+        </button>
+        <button class="menu-action danger" id="reportBtn" type="button">
+          <strong>举报并结束</strong>
+          <span>如果对方让你不舒服。举报后只会留给巧儿看见。</span>
+        </button>
+      </div>
+      <button class="text-btn" type="button" data-close="roomMenuDialog">再多坐一会儿</button>
+    </div>
+  </dialog>
+
+  <dialog class="sheet sheet-activities" id="activityDialog" aria-labelledby="activityTitle">
+    <div class="sheet-inner">
+      <button class="sheet-close" type="button" data-close="activityDialog" aria-label="关闭">×</button>
+      <p class="sheet-kicker">一起</p>
+      <h2 id="activityTitle">想一起做点什么？</h2>
+      <p class="activity-lede">递一张邀请。对方点头，才开始。</p>
+      <div class="activity-list" id="activityList"></div>
+      <p class="activity-fine">邀请只在这一间屋里有效。对方不回应，过一会儿它自己就收回去了。</p>
+    </div>
+  </dialog>
+
+  <dialog class="sheet sheet-small" id="confirmDialog" aria-labelledby="confirmTitle" aria-describedby="confirmBody">
+    <div class="sheet-inner">
+      <p class="sheet-kicker">等一下</p>
+      <h2 id="confirmTitle"></h2>
+      <p class="confirm-body" id="confirmBody"></p>
+      <div class="confirm-actions">
+        <button class="secondary-btn" id="confirmCancel" type="button">再想想</button>
+        <button class="primary-btn danger-fill" id="confirmOk" type="button">确定</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <noscript>
+    <div class="noscript">巧儿需要 JavaScript 才能铺纸写字。请允许浏览器运行脚本，再来。</div>
+  </noscript>
+</body>
+</html>

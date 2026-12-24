@@ -1,0 +1,26 @@
+{
+  "name": "巧儿 · 碰巧了",
+  "short_name": "巧儿",
+  "description": "写下一个词，此刻另一个人也写下。巧儿用 AI 从此刻等候的人中，替你遇见恰好呼应的一个，让你们安静说说话。",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f3f0e6",
+  "theme_color": "#f3f0e6",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

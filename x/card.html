@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1600, initial-scale=1">
+  <title>巧儿 · X 帖子配图</title>
+  <link rel="icon" href="../public/icon.svg" type="image/svg+xml">
+  <style>
+    :root {
+      --paper: #f3f0e6;
+      --ink: #2f3a33;
+      --ink-soft: #5d6a60;
+      --muted: #647267;
+      --moss: #415648;
+      --line: rgba(47, 58, 51, .15);
+      --seal: #b2644e;
+      --serif: "Songti SC", "STSong", "Noto Serif CJK SC", "Noto Serif SC", "Source Han Serif SC", serif;
+      --sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 1600px; height: 900px; overflow: hidden; background: var(--paper); }
+    body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+
+    .card {
+      position: relative;
+      width: 1600px;
+      height: 900px;
+      overflow: hidden;
+      color: var(--ink);
+      background-color: var(--paper);
+      background-image:
+        radial-gradient(850px 640px at 103% -12%, rgba(220, 232, 217, .96), transparent 68%),
+        radial-gradient(760px 600px at -9% 109%, rgba(231, 227, 212, .84), transparent 70%);
+      font-family: var(--sans);
+    }
+
+    .card::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      opacity: .22;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.86' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.34 0 0 0 0 0.38 0 0 0 0 0.34 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    .moon {
+      position: absolute;
+      z-index: 0;
+      top: -290px;
+      right: -225px;
+      width: 850px;
+      height: 850px;
+      border: 2px solid rgba(93, 116, 100, .10);
+      border-radius: 50%;
+      background: radial-gradient(circle at 38% 34%, rgba(220, 232, 217, .86), rgba(223, 233, 220, .28) 58%, transparent 72%);
+    }
+
+    .inner {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      height: 100%;
+      padding: 54px 88px 54px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .top { display: flex; align-items: center; justify-content: space-between; height: 46px; flex: 0 0 auto; }
+    .brand { display: flex; align-items: center; gap: 15px; }
+    .brand-mark {
+      width: 45px;
+      height: 45px;
+      display: grid;
+      place-items: center;
+      border-radius: 4px;
+      background: var(--moss);
+      color: #faf8f1;
+      font-family: var(--serif);
+      font-size: 26px;
+      font-weight: 600;
+      line-height: 1;
+      transform: rotate(-3deg);
+    }
+    .brand-word {
+      font-family: var(--serif);
+      font-size: 28px;
+      font-weight: 600;
+      letter-spacing: .22em;
+      line-height: 1;
+    }
+    .top-note {
+      color: var(--muted);
+      font-size: 22px;
+      line-height: 1.4;
+      letter-spacing: .13em;
+    }
+
+    .main {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      gap: 58px;
+      padding: 8px 0 6px;
+    }
+
+    .copy { flex: 1 1 auto; min-width: 0; max-width: 805px; }
+
+    .kicker {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 17px;
+      color: var(--moss);
+      font-size: 27px;
+      line-height: 1.5;
+      letter-spacing: .16em;
+    }
+    .kicker::before { content: ""; width: 30px; height: 1px; background: var(--moss); opacity: .55; }
+
+    h1 {
+      color: var(--ink);
+      font-family: var(--serif);
+      font-size: 120px;
+      font-weight: 600;
+      line-height: 1.32;
+      letter-spacing: .005em;
+    }
+
+    .lead {
+      margin-top: 27px;
+      color: var(--ink-soft);
+      font-size: 34px;
+      line-height: 1.82;
+      letter-spacing: .01em;
+    }
+
+    .tag {
+      position: relative;
+      margin-top: 24px;
+      padding-left: 22px;
+      color: var(--moss);
+      font-family: var(--serif);
+      font-size: 38px;
+      font-weight: 500;
+      line-height: 1.6;
+      letter-spacing: .02em;
+    }
+    .tag::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 13px;
+      bottom: 13px;
+      width: 3px;
+      background: var(--moss);
+      opacity: .48;
+    }
+
+    .shot {
+      flex: 0 0 500px;
+      width: 500px;
+      padding: 0;
+    }
+    .shot .phone {
+      overflow: hidden;
+      border: 1px solid rgba(47, 58, 51, .22);
+      border-radius: 26px;
+      background: #faf8f1;
+      box-shadow: 0 26px 60px rgba(47, 58, 51, .14), 0 4px 12px rgba(47, 58, 51, .06);
+    }
+    .shot img { display: block; width: 100%; height: auto; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="moon" aria-hidden="true"></div>
+    <div class="inner">
+      <header class="top">
+        <div class="brand"><span class="brand-mark">巧</span><span class="brand-word">巧儿</span></div>
+        <div class="top-note">一个关于「碰巧」的设计实验</div>
+      </header>
+      <div class="main">
+        <div class="copy">
+          <p class="kicker">巧儿 · 实验手记</p>
+          <h1>不找最像的，<br>找更巧的。</h1>
+          <p class="lead">写下一个此刻的词，<br>让 AI 找一个近得有理、<br>远得出奇的呼应。</p>
+          <p class="tag">它不打分，只写一句为什么。</p>
+        </div>
+        <figure class="shot">
+          <div class="phone"><img src="assets/reason-screen.png" alt="巧儿写下的相遇理由"></div>
+        </figure>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

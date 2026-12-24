@@ -1,0 +1,14 @@
+{
+  "name": "qiaoer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "巧儿 —— 把此刻最巧的两个词连起来，让两个陌生人说说话。",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

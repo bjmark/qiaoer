@@ -1,0 +1,25 @@
+[Unit]
+Description=Qiaoer (Node, 127.0.0.1:__PORT__)
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/var/www/qiaoer
+Environment=NODE_ENV=production
+Environment=PORT=__PORT__
+Environment=HOST=127.0.0.1
+Environment=TZ=Asia/Shanghai
+Environment=TRUST_PROXY=1
+EnvironmentFile=-/etc/qiaoer/qiaoer.env
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=20
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1242, initial-scale=1">
+  <title>巧儿 · 一起听 · 小红书图卡</title>
+  <link rel="icon" href="../../public/icon.svg" type="image/svg+xml">
+  <style>
+    :root {
+      --paper: #f3f0e6;
+      --paper-bright: #faf8f1;
+      --ink: #2f3a33;
+      --ink-soft: #5d6a60;
+      --muted: #647267;
+      --moss: #415648;
+      --moss-2: #5d7464;
+      --mist: #dfe7db;
+      --line: rgba(47, 58, 51, .15);
+      --line-strong: rgba(47, 58, 51, .29);
+      --seal: #b2644e;
+      --serif: "Songti SC", "STSong", "Noto Serif CJK SC", "Noto Serif SC", "Source Han Serif SC", serif;
+      --sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 1242px; height: 1656px; overflow: hidden; background: var(--paper); }
+    body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+
+    .slide {
+      display: none;
+      position: relative;
+      width: 1242px;
+      height: 1656px;
+      overflow: hidden;
+      color: var(--ink);
+      background-color: var(--paper);
+      background-image:
+        radial-gradient(760px 560px at 104% -4%, rgba(220, 232, 217, .92), transparent 68%),
+        radial-gradient(730px 560px at -13% 105%, rgba(231, 227, 212, .82), transparent 70%);
+      font-family: var(--sans);
+    }
+    .slide.active { display: block; }
+
+    .slide::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      opacity: .22;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.86' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.34 0 0 0 0 0.38 0 0 0 0 0.34 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    .moon {
+      position: absolute;
+      z-index: 0;
+      border: 2px solid rgba(93, 116, 100, .10);
+      border-radius: 50%;
+      background: radial-gradient(circle at 38% 34%, rgba(219, 231, 216, .80), rgba(223, 233, 220, .27) 59%, transparent 72%);
+      pointer-events: none;
+    }
+
+    .inner {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      height: 100%;
+      padding: 68px 92px 58px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .top {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 50px;
+    }
+    .brand { display: flex; align-items: center; gap: 18px; }
+    .brand-mark {
+      width: 50px;
+      height: 50px;
+      display: grid;
+      place-items: center;
+      border-radius: 4px;
+      background: var(--moss);
+      color: var(--paper-bright);
+      font-family: var(--serif);
+      font-size: 29px;
+      font-weight: 600;
+      line-height: 1;
+      transform: rotate(-3deg);
+    }
+    .brand-word {
+      font-family: var(--serif);
+      font-size: 31px;
+      font-weight: 600;
+      letter-spacing: .22em;
+      line-height: 1;
+    }
+    .top-note {
+      color: var(--muted);
+      font-size: 24px;
+      line-height: 1.4;
+      letter-spacing: .13em;
+    }
+
+    .content { flex: 1 1 auto; min-height: 0; padding-top: 50px; }
+
+    .kicker {
+      display: flex;
+      align-items: center;
+      gap: 15px;
+      margin-bottom: 22px;
+      color: var(--moss);
+      font-size: 28px;
+      line-height: 1.5;
+      letter-spacing: .16em;
+    }
+    .kicker::before { content: ""; width: 32px; height: 1px; background: var(--moss); opacity: .55; }
+
+    .display {
+      font-family: var(--serif);
+      color: var(--ink);
+      font-size: 132px;
+      font-weight: 600;
+      line-height: 1.34;
+      letter-spacing: .005em;
+    }
+
+    .lead {
+      color: var(--ink-soft);
+      font-size: 41px;
+      line-height: 1.92;
+      letter-spacing: .01em;
+    }
+    .body-copy {
+      color: var(--ink-soft);
+      font-size: 38px;
+      line-height: 1.92;
+      letter-spacing: .01em;
+    }
+    .statement {
+      color: var(--moss);
+      font-family: var(--serif);
+      font-size: 57px;
+      font-weight: 500;
+      line-height: 1.82;
+      letter-spacing: .01em;
+    }
+
+    .foot {
+      flex: 0 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding-top: 20px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 22px;
+      line-height: 1.5;
+      letter-spacing: .1em;
+    }
+    .foot .folio { letter-spacing: .18em; font-variant-numeric: tabular-nums; }
+
+
+    /* ── 一起听 · 小红书图卡 ───────────────────── */
+
+    .phone {
+      display: block;
+      overflow: hidden;
+      border: 1px solid rgba(47, 58, 51, .22);
+      border-radius: 30px;
+      background: var(--paper-bright);
+      box-shadow: 0 28px 64px rgba(47, 58, 51, .14), 0 4px 12px rgba(47, 58, 51, .07);
+    }
+    .phone img { display: block; width: 100%; height: auto; }
+
+    /* 01 封面 */
+    .cover .moon { top: -150px; right: -130px; width: 790px; height: 790px; }
+    .cover .content { position: relative; padding-top: 42px; }
+    .cover .kicker { margin-bottom: 14px; }
+    .cover-title {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: 126px;
+      font-weight: 600;
+      line-height: 1.34;
+      letter-spacing: .005em;
+    }
+    .cover-lede {
+      margin-top: 26px;
+      color: var(--ink-soft);
+      font-size: 42px;
+      line-height: 1.88;
+      letter-spacing: .02em;
+    }
+    .cover-invite {
+      width: 760px;
+      margin: 44px 0 0 auto;
+      transform: rotate(-1.2deg);
+      transform-origin: center;
+    }
+    .cover-invite img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 4px;
+      box-shadow: 0 32px 82px rgba(47, 58, 51, .17), 0 4px 14px rgba(47, 58, 51, .06);
+    }
+    .cover-topics {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      margin-top: 31px;
+      color: var(--muted);
+      font-size: 26px;
+      letter-spacing: .14em;
+    }
+    .cover-topics i { color: var(--seal); font-style: normal; font-size: 24px; }
+
+    /* 03 第一件事：一起听 */
+    .entry .display { font-size: 100px; line-height: 1.32; }
+    .entry .lead { margin-top: 23px; font-size: 38px; line-height: 1.8; }
+    .entry .picker {
+      width: 740px;
+      margin: 24px auto 0;
+      border-radius: 10px;
+      box-shadow: 0 25px 70px rgba(47, 58, 51, .16), 0 4px 14px rgba(47, 58, 51, .07);
+    }
+    .entry .picker img { display: block; width: 100%; height: auto; border-radius: 10px; }
+    .entry .afterword {
+      margin-top: 15px;
+      color: var(--muted);
+      font-size: 25px;
+      line-height: 1.65;
+      letter-spacing: .04em;
+      text-align: right;
+    }
+
+    /* 04—07 进入一起听的流程 */
+    .invite-page .display { font-size: 98px; line-height: 1.34; }
+    .listen .display { font-size: 108px; line-height: 1.32; }
+    .answer .display { font-size: 108px; line-height: 1.32; }
+    .result .display { font-size: 100px; line-height: 1.32; }
+
+    .split { display: flex; align-items: flex-start; gap: 46px; margin-top: 20px; }
+    .split.reverse { flex-direction: row-reverse; }
+    .split-copy { flex: 1; min-width: 0; padding-top: 10px; }
+    .split-copy .body-copy { font-size: 36px; line-height: 1.85; }
+    .split-copy .side-note {
+      margin-top: 45px;
+      color: var(--moss);
+      font-family: var(--serif);
+      font-size: 45px;
+      line-height: 1.72;
+      letter-spacing: .025em;
+    }
+    .split-shot { flex: 0 0 450px; width: 450px; }
+    .split-shot img { display: block; width: 100%; height: auto; }
+
+    .invite-page .side-note { margin-top: 46px; }
+    .listen .split-copy .body-copy { font-size: 37px; }
+    .listen .side-note { margin-top: 48px; font-size: 48px; line-height: 1.65; }
+    .answer .split-copy .body-copy { font-size: 35px; }
+    .answer .side-note { margin-top: 46px; font-size: 44px; }
+    .result .split-copy .body-copy { font-size: 36px; }
+    .result .side-note { margin-top: 47px; font-size: 44px; }
+
+    /* 08 尾声：只留一句话 */
+    .closing .moon { top: 180px; right: -300px; width: 900px; height: 900px; }
+    .closing .content { display: flex; flex-direction: column; justify-content: center; padding-top: 0; }
+    .closing .last-line {
+      margin: 0;
+      color: var(--ink);
+      font-family: var(--serif);
+      font-size: 80px;
+      font-weight: 500;
+      line-height: 1.82;
+      letter-spacing: .005em;
+    }
+    .closing .last-line .warm { color: var(--seal); }
+    .closing .last-line::before {
+      content: "";
+      display: block;
+      width: 38px;
+      height: 3px;
+      margin-bottom: 28px;
+      background: var(--seal);
+      opacity: .65;
+    }
+    .closing .foot { justify-content: flex-end; }
+
+  </style>
+</head>
+<body>
+
+<!-- 01 ─ 封面 -->
+<section class="slide cover" id="s1">
+  <div class="moon"></div>
+  <div class="inner">
+    <header class="top">
+      <div class="brand"><span class="brand-mark">巧</span><span class="brand-word">巧儿</span></div>
+      <div class="top-note">一起听 · 一次关于开口的小实验</div>
+    </header>
+    <div class="content">
+      <p class="kicker">巧儿 · 新功能手记</p>
+      <h1 class="cover-title">没的聊的时候，<br>可以一起听听音乐</h1>
+      <p class="cover-lede">我在聊天框边，<br>加了一个「一起」。</p>
+      <figure class="cover-invite">
+        <img src="assets/invite-card.png" alt="一张来自对方的「一起听」邀请卡">
+      </figure>
+      <p class="cover-topics">初心 <i>·</i> 邀请 <i>·</i> 一起听 <i>·</i> 留白</p>
+    </div>
+    <footer class="foot"><span>巧儿 · 一个关于「一起」的小实验</span><span class="folio">01 / 07</span></footer>
+  </div>
+</section>
+
+<!-- 02 ─ 第一次引入一起听 -->
+<section class="slide entry" id="s2">
+  <div class="inner">
+    <header class="top">
+      <div class="brand"><span class="brand-mark">巧</span><span class="brand-word">巧儿</span></div>
+      <div class="top-note">01 — 第一件事</div>
+    </header>
+    <div class="content">
+      <h2 class="display">点开「一起」，<br>第一件能做的事。</h2>
+      <p class="lead">它叫「一起听」。<br>各听十段歌，每段最长三十秒。</p>
+      <figure class="picker"><img src="assets/picker.png" alt="一起的活动列表，第一项是一起听"></figure>
+      <p class="afterword">以后别的活动，也从这里递邀请。</p>
+    </div>
+    <footer class="foot"><span>第一件，一起听。</span><span class="folio">02 / 07</span></footer>
+  </div>
+</section>
+
+<!-- 03 ─ 邀请 -->
+<section class="slide invite-page" id="s3">
+  <div class="inner">
+    <header class="top">
+      <div class="brand"><span class="brand-mark">巧</span><span class="brand-word">巧儿</span></div>
+      <div class="top-note">02 — 邀 请</div>
+    </header>
+    <div class="content">
+      <h2 class="display">先递一张邀请，<br>不急着开始。</h2>
+      <div class="split reverse">
+        <div class="split-copy">
+          <p class="body-copy">选好「一起听」，<br>聊天里就多了一张邀请卡。<br>对方可以接受，也可以婉拒；<br>递出去的人也可以收回。</p>
+          <p class="side-note">一分钟没回应，<br>邀请会悄悄过期。</p>
+        </div>
+        <figure class="split-shot phone"><img src="assets/invite-full.png" alt="聊天里收到的「一起听」邀请卡"></figure>
+      </div>
+    </div>
+    <footer class="foot"><span>对方点头，才开始。</span><span class="folio">03 / 07</span></footer>
+  </div>
+</section>
+
+<!-- 04 ─ 怎么听 -->
+<section class="slide listen" id="s4">
+  <div class="inner">
+    <header class="top">
+      <div class="brand"><span class="brand-mark">巧</span><span class="brand-word">巧儿</span></div>
+      <div class="top-note">03 — 怎么听</div>
+    </header>
+    <div class="content">
+      <h2 class="display">先听。<br>第十秒，再表态。</h2>
+      <div class="split">
+        <div class="split-copy">
+          <p class="body-copy">十段歌，一首接一首。<br>每段最长三十秒。<br>到第十秒，三个选择才出现。</p>
+          <p class="side-note">喜欢。<br>不喜欢。<br>没感觉。</p>
+        </div>
+        <figure class="split-shot phone"><img src="assets/listening-full.png" alt="一起听的播放和表态界面"></figure>
+      </div>
+    </div>
+    <footer class="foot"><span>先听完，再说喜不喜欢。</span><span class="folio">04 / 07</span></footer>
+  </div>
+</section>
+
+<!-- 05 ─ 对方的回答 -->
+<section class="slide answer" id="s5">
+  <div class="inner">
+    <header class="top">
+      <div class="brand"><span class="brand-mark">巧</span><span class="brand-word">巧儿</span></div>
+      <div class="top-note">04 — 对方的回答</div>
+    </header>
+    <div class="content">
+      <h2 class="display">你选了，<br>对方马上看见。</h2>
+      <div class="split reverse">
+        <div class="split-copy">
+          <p class="body-copy">你的一点感觉，不用藏在心里。<br>对方选了什么，你也不必猜。</p>
+          <p class="side-note">两个人都说不喜欢，<br>就换下一首。</p>
+        </div>
+        <figure class="split-shot phone"><img src="assets/opponent-full.png" alt="对方选了喜欢，我马上看见"></figure>
+      </div>
+    </div>
+    <footer class="foot"><span>不用猜。也不用追问。</span><span class="folio">05 / 07</span></footer>
+  </div>
+</section>
+
+<!-- 06 ─ 听完以后 -->
+<section class="slide result" id="s6">
+  <div class="inner">
+    <header class="top">
+      <div class="brand"><span class="brand-mark">巧</span><span class="brand-word">巧儿</span></div>
+      <div class="top-note">05 — 听完以后</div>
+    </header>
+    <div class="content">
+      <h2 class="display">不评匹配度。<br>只留一起喜欢的歌。</h2>
+      <div class="split">
+        <div class="split-copy">
+          <p class="body-copy">十段听完，回到刚才的聊天。<br>多一张小卡：哪几首歌，<br>两个人都说了喜欢。</p>
+          <p class="side-note">没有分数，<br>也不替你们下结论。</p>
+        </div>
+        <figure class="split-shot phone"><img src="assets/result-full.png" alt="听完以后，两个人都喜欢的歌留在聊天里"></figure>
+      </div>
+    </div>
+    <footer class="foot"><span>不是打分，是接下来可以聊的话。</span><span class="folio">06 / 07</span></footer>
+  </div>
+</section>
+
+<!-- 07 ─ 尾声 -->
+<section class="slide closing" id="s7">
+  <div class="moon"></div>
+  <div class="inner">
+    <header class="top">
+      <div class="brand"><span class="brand-mark">巧</span><span class="brand-word">巧儿</span></div>
+    </header>
+    <div class="content">
+      <p class="last-line">不是把聊天变热闹，<br>是让它慢慢继续，慢慢探索，<br>在其中感觉到<span class="warm">一点人气儿</span>。</p>
+    </div>
+    <footer class="foot"><span class="folio">07 / 07</span></footer>
+  </div>
+</section>
+
+<script>
+  (() => {
+    const slides = [...document.querySelectorAll('.slide')];
+    const n = Number(new URLSearchParams(location.search).get('slide') || 1);
+    slides.forEach((slide, i) => slide.classList.toggle('active', i === n - 1));
+    window.showSlide = index => slides.forEach((slide, i) => slide.classList.toggle('active', i === index));
+  })();
+</script>
+
+</body>
+</html>
