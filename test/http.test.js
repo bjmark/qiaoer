@@ -235,3 +235,29 @@ test('API 的限频响应是 429，带一句人话', async t => {
   assert.equal(second.json.error, 'rate_limited')
   assert.match(second.json.message, /慢一点/)
 })
+
+test('预约接口：约一个时间、别人 +1、取消，状态里只有时间和人数', async t => {
+  const { base } = await start(t)
+  const slot = 10 * 60 * 1000
+  const at = Math.ceil((Date.now() + 5 * 60 * 1000) / slot) * slot
+
+  const first = await call(base, '/api/appointments', { sid: A, method: 'POST', body: { at } })
+  assert.equal(first.status, 200)
+  assert.equal(first.json.appointments.length, 1)
+  assert.equal(first.json.appointments[0].at, at)
+  assert.equal(first.json.appointments[0].count, 1)
+  assert.equal(first.json.appointments[0].mine, true)
+
+  const second = await call(base, '/api/appointments', { sid: B, method: 'POST', body: { at } })
+  assert.equal(second.json.appointments[0].count, 2)
+  assert.equal(second.json.appointments[0].mine, true)
+  assert.equal(second.text.includes(A), false)
+
+  const empty = await call(base, '/api/appointments/cancel', { sid: A, method: 'POST' })
+  assert.equal(empty.status, 200)
+  assert.equal(empty.json.appointments[0].count, 1)
+
+  const bad = await call(base, '/api/appointments', { sid: A, method: 'POST', body: { at: 0 } })
+  assert.equal(bad.status, 400)
+  assert.equal(bad.json.error, 'too_soon')
+})

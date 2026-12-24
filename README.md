@@ -90,6 +90,16 @@ npm start
 
 这些活动的状态都会随房间写进状态文件。刷新页面能接回当前这一幕，服务重启后也能接着来；每个活动都有硬上限，不会永远占着房间。
 
+## 几点来（预约）
+
+首页顶上那条「几点来」是一条可以横滑的时间条。**有人约了才有一条**：没人约的时候它是空的，只写一句「还没人约，来当第一个」。
+
+- 只能约**未来 24 小时内**、**至少 1 分钟后**的时间，按**十分钟**一格（`:00`…`:50`）。
+- 一个浏览器一票：点别的时间是挪票，再点自己那格（或「取消」）是撤掉；人数按 sid 去重，不露别人的 sid。
+- 到点后的五分钟里，那一格会亮起来，并提示「到点了，写个词吧」——不替你写词，还得自己动笔。
+- 过了宽限期就悄悄消失，不留历史。存在 `state.json` 的 `appointments` 里，重启不丢。
+- 接口：`POST api/appointments`（`{ at }`）、`POST api/appointments/cancel`；`/api/state` 的 `appointments` 是 `[{ at, inMs, count, mine }]`。
+
 ## AI 怎么配
 
 默认会读当前这台机器的 DSH 登录态：`~/.dsh/.credentials.yaml` 里 `deepseek-account-platform/default` 的 token，调 DeepSeek 的 Anthropic Messages 接口（默认模型 `deepseek-flash`）。凭据只在内存里使用，不写进仓库，也不出现在日志里。
@@ -107,7 +117,7 @@ npm start
 | `TRUST_PROXY` | 不启用 | 在反向代理后面时设 `1`，才会信 `X-Forwarded-For` |
 | `QIAOER_WAIT_MS`、`QIAOER_IDLE_MS`、`QIAOER_PRESENCE_MS` | 10 分钟 / 10 分钟 / 45 秒 | 给验收和演示用的小旋钮（最少 1000 毫秒） |
 
-邀请默认等 60 秒；一起听默认是 5 秒倒计时、30 秒一段、第 10 秒可表态。给验收用的快进旋钮有 `QIAOER_INVITE_MS`、`QIAOER_DUET_COUNTDOWN_MS`、`QIAOER_DUET_CLIP_MS`、`QIAOER_DUET_CHOICES_MS`、`QIAOER_DUET_LEAD_MS`、`QIAOER_DUET_SKIP_MS`、`QIAOER_DUET_ADVANCE_MS`、`QIAOER_DUET_MAX_MS`；异口同声有 `QIAOER_UNISON_ANSWER_MS`、`QIAOER_UNISON_REVEAL_MS`、`QIAOER_UNISON_MAX_MS`，一起接一句有 `QIAOER_RELAY_MAX_MS`。不设就用 `src/activities/` 里各自的默认值。
+邀请默认等 60 秒；一起听默认是 5 秒倒计时、30 秒一段、第 10 秒可表态。给验收用的快进旋钮有 `QIAOER_INVITE_MS`、`QIAOER_DUET_COUNTDOWN_MS`、`QIAOER_DUET_CLIP_MS`、`QIAOER_DUET_CHOICES_MS`、`QIAOER_DUET_LEAD_MS`、`QIAOER_DUET_SKIP_MS`、`QIAOER_DUET_ADVANCE_MS`、`QIAOER_DUET_MAX_MS`；异口同声有 `QIAOER_UNISON_ANSWER_MS`、`QIAOER_UNISON_REVEAL_MS`、`QIAOER_UNISON_MAX_MS`，一起接一句有 `QIAOER_RELAY_MAX_MS`；预约有 `QIAOER_APPOINTMENT_SLOT_MS`、`QIAOER_APPOINTMENT_LEAD_MS`、`QIAOER_APPOINTMENT_WINDOW_MS`、`QIAOER_APPOINTMENT_GRACE_MS`。不设就用 `src/activities/` 里各自的默认值（预约的默认值在 `src/qiaoer.js`）。
 
 AI 没有返回合法 JSON、网络超时或没配凭据时，不会卡住聊天：会退回到一个本地的小兜底（选共享字最多的候选，理由用一句朴素的话），并让等待页提示“巧儿刚才走神了”。正常路径下，选词和理由都来自 AI。
 

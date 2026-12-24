@@ -34,6 +34,16 @@
       </section>
 
       <section class="stage stage-idle" id="stage-idle" hidden>
+        <section class="appointments" aria-label="几点来">
+          <div class="appointment-strip">
+            <span class="appointment-title">几点来</span>
+            <button class="appointment-add" id="appointmentAdd" type="button">＋ 约个时间</button>
+            <div class="appointment-scroll" id="appointmentScroll" tabindex="0" aria-label="有人应下的时间，可以左右滑动">
+              <p class="appointment-empty" id="appointmentEmpty">还没人约，来当第一个。</p>
+              <div class="appointment-list" id="appointmentList"></div>
+            </div>
+          </div>
+        </section>
         <p class="eyebrow">
           <span class="pulse-dot" aria-hidden="true"></span>
           <span id="poolText">此刻还没有人，你是第一个</span>
@@ -319,6 +329,23 @@
       <p class="activity-lede">递一张邀请。对方点头，才开始。</p>
       <div class="activity-list" id="activityList"></div>
       <p class="activity-fine">邀请只在这一间屋里有效。对方不回应，过一会儿它自己就收回去了。</p>
+    </div>
+  </dialog>
+
+  <dialog class="sheet sheet-appointment" id="appointmentDialog" aria-labelledby="appointmentTitle">
+    <div class="sheet-inner">
+      <button class="sheet-close" type="button" data-close="appointmentDialog" aria-label="关闭">×</button>
+      <p class="sheet-kicker">几点来</p>
+      <h2 id="appointmentTitle">约个时间</h2>
+      <p class="appointment-lede">挑未来 24 小时里的一个时间。到点了，巧儿在这儿等你。</p>
+      <p class="appointment-field">哪一天</p>
+      <div class="appointment-days" id="appointmentDays" role="group" aria-label="哪一天"></div>
+      <p class="appointment-field">几点</p>
+      <div class="appointment-hours" id="appointmentHours" role="group" aria-label="几点"></div>
+      <p class="appointment-field">几分</p>
+      <div class="appointment-minutes" id="appointmentMinutes" role="group" aria-label="几分"></div>
+      <p class="appointment-preview" id="appointmentPreview" aria-live="polite"></p>
+      <button class="primary-btn" id="appointmentConfirm" type="button">就这个时间</button>
     </div>
   </dialog>
 

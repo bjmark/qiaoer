@@ -36,6 +36,17 @@ const els = {
   shareBtn: $('shareBtn'),
   cancelBtn: $('cancelBtn'),
 
+  appointmentAdd: $('appointmentAdd'),
+  appointmentScroll: $('appointmentScroll'),
+  appointmentEmpty: $('appointmentEmpty'),
+  appointmentList: $('appointmentList'),
+  appointmentDialog: $('appointmentDialog'),
+  appointmentDays: $('appointmentDays'),
+  appointmentHours: $('appointmentHours'),
+  appointmentMinutes: $('appointmentMinutes'),
+  appointmentPreview: $('appointmentPreview'),
+  appointmentConfirm: $('appointmentConfirm'),
+
   roomScroll: $('roomScroll'),
   roomYourWord: $('roomYourWord'),
   roomTheirWord: $('roomTheirWord'),
@@ -496,6 +507,12 @@ let activityBusy = false
 let lastUnisonRoundKey = ''
 let lastRelayLineCount = -1
 
+let appointmentBusy = false
+let appointmentDeadlines = new Map()
+let appointmentDraftAt = 0
+let appointmentSlots = []
+let appointmentNotedAt = 0
+
 function pollDelay() {
   if (screen === 'waiting') return 800
   if (screen === 'activity') return 600
@@ -564,6 +581,7 @@ function consumeState(nextState, options = {}) {
   }
 
   state = nextState
+  appointmentDeadlines = new Map((nextState.appointments || []).map(item => [item.at, Date.now() + item.inMs]))
 
   if (nextState.phase === 'waiting' || nextState.phase === 'chat') dismissedEndingAt = null
 
@@ -624,6 +642,7 @@ function switchScreen(next) {
     closeDialog(els.roomMenuDialog)
     closeDialog(els.confirmDialog)
     closeDialog(els.activityDialog)
+    closeDialog(els.appointmentDialog)
   }
   if (next !== 'chat' && next !== 'activity') {
     document.documentElement.style.removeProperty('--chat-viewport-height')
@@ -662,6 +681,7 @@ function renderScreen(name, previous) {
 function renderIdle() {
   const count = state?.waitingCount ?? 0
   els.poolText.textContent = count > 0 ? `此刻有 ${count} 个词，也在等一个回音` : '此刻还没有人，你是第一个'
+  renderAppointments()
 }
 
 function renderWaiting() {
@@ -671,6 +691,223 @@ function renderWaiting() {
   els.waitCount.textContent = count > 0 ? `此刻还有 ${count} 个词，也在这里等` : '此刻只你一个，再等一会儿'
   els.waitHint.textContent = count > 0 ? '别急着走，巧儿正替你留意。' : '把链接递给一位朋友，请他写下一个词。'
   els.aiNote.hidden = !state.aiTrouble
+}
+
+// ───────────────────────── 几点来：预约板 ─────────────────────────
+
+const APPOINTMENT_SLOT_MS = 10 * 60 * 1000
+const APPOINTMENT_WINDOW_MS = 24 * 60 * 60 * 1000
+const APPOINTMENT_LEAD_MS = 2 * 60 * 1000 // 服务端是 1 分钟，这边多留一点余量
+
+function appointmentDayKey(at) {
+  const date = new Date(at)
+  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
+}
+
+function appointmentDayLabel(at) {
+  const date = new Date(at)
+  const now = new Date()
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  const day = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
+  const days = Math.round((day - today) / (24 * 60 * 60 * 1000))
+  if (days === 0) return '今天'
+  if (days === 1) return '明天'
+  return `${date.getMonth() + 1}月${date.getDate()}日`
+}
+
+function appointmentClock(at) {
+  const date = new Date(at)
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+}
+
+function appointmentLabel(at) {
+  return `${appointmentDayLabel(at)} ${appointmentClock(at)}`
+}
+
+function appointmentSlotsNow(now = Date.now()) {
+  const step = APPOINTMENT_SLOT_MS
+  const from = Math.ceil((now + APPOINTMENT_LEAD_MS) / step) * step
+  const to = now + APPOINTMENT_WINDOW_MS - 60 * 1000
+  const slots = []
+  for (let at = from; at <= to; at += step) slots.push(at)
+  return slots
+}
+
+function appointmentInText(ms) {
+  const minutes = Math.max(1, Math.round(ms / 60000))
+  if (minutes < 60) return `还有 ${minutes} 分钟`
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return rest > 0 ? `还有 ${hours} 小时 ${rest} 分` : `还有 ${hours} 小时`
+}
+
+function renderAppointments() {
+  const list = state?.appointments || []
+  const ordered = [...list].sort((left, right) => (Number(right.mine) - Number(left.mine)) || left.at - right.at)
+  els.appointmentEmpty.hidden = ordered.length > 0
+  const fragment = document.createDocumentFragment()
+  for (const item of ordered) {
+    const chip = makeEl('button', `appointment-chip${item.mine ? ' is-mine' : ''}`)
+    chip.type = 'button'
+    chip.dataset.appointmentAt = String(item.at)
+    chip.setAttribute('aria-label', `${appointmentLabel(item.at)}，${item.count} 人，${item.mine ? '点一下取消你的约定' : '我也来'}`)
+    chip.append(
+      makeEl('strong', 'appointment-time', appointmentLabel(item.at)),
+      makeEl('span', 'appointment-count', `${item.count} 人`),
+      makeEl('span', 'appointment-act', item.mine ? '你 · 取消' : '我也来'),
+    )
+    fragment.append(chip)
+  }
+  els.appointmentList.replaceChildren(fragment)
+  updateAppointmentsLive()
+}
+
+function updateAppointmentsLive() {
+  if (!state?.appointments?.length) return
+  for (const chip of els.appointmentList.querySelectorAll('.appointment-chip')) {
+    const deadline = appointmentDeadlines.get(Number(chip.dataset.appointmentAt))
+    if (deadline !== undefined && Date.now() >= deadline) chip.classList.add('is-now')
+  }
+  const mineNow = state.appointments.find(item => item.mine
+    && (appointmentDeadlines.get(item.at) ?? Number.POSITIVE_INFINITY) <= Date.now())
+  if (mineNow && appointmentNotedAt !== mineNow.at) {
+    appointmentNotedAt = mineNow.at
+    if (screen === 'idle') {
+      showToast('到点了，写个词吧。')
+      els.wordInput.focus({ preventScroll: true })
+    }
+  }
+}
+
+async function respondAppointment(at, mine) {
+  if (appointmentBusy || !state) return
+  appointmentBusy = true
+  try {
+    const nextState = mine
+      ? await api('api/appointments/cancel', { method: 'POST' })
+      : await api('api/appointments', { method: 'POST', body: { at } })
+    appointmentBusy = false
+    applyActionState(nextState)
+    if (mine) showToast('这个约定收回了。')
+    else showToast(`记下了：${appointmentLabel(at)}。到点了来写个词。`)
+    if ((state.appointments || []).some(item => item.mine)) els.appointmentScroll.scrollLeft = 0
+    schedulePoll(400)
+  } catch (error) {
+    appointmentBusy = false
+    showToast(error.message || '这个时间没应上，再试一次。')
+    if (error.status === 400) schedulePoll(200)
+  } finally {
+    appointmentBusy = false
+  }
+}
+
+function renderAppointmentDialog() {
+  const slots = appointmentSlots
+  if (!slots.length) return
+  if (!slots.includes(appointmentDraftAt)) appointmentDraftAt = slots[0]
+  const draft = appointmentDraftAt
+  const dayKey = appointmentDayKey(draft)
+  const hour = new Date(draft).getHours()
+  const minute = new Date(draft).getMinutes()
+
+  const days = []
+  for (const at of slots) {
+    if (!days.some(day => day.key === appointmentDayKey(at))) {
+      days.push({ key: appointmentDayKey(at), label: appointmentDayLabel(at) })
+    }
+  }
+  els.appointmentDays.replaceChildren(...days.map(day => {
+    const button = makeEl('button', 'appointment-day', day.label)
+    button.type = 'button'
+    button.dataset.appointmentDay = day.key
+    button.setAttribute('aria-pressed', String(day.key === dayKey))
+    return button
+  }))
+
+  const daySlots = slots.filter(at => appointmentDayKey(at) === dayKey)
+  const hours = [...new Set(daySlots.map(at => new Date(at).getHours()))]
+  els.appointmentHours.replaceChildren(...hours.map(value => {
+    const button = makeEl('button', '', String(value))
+    button.type = 'button'
+    button.dataset.appointmentHour = String(value)
+    button.setAttribute('aria-pressed', String(value === hour))
+    button.setAttribute('aria-label', `${value} 点`)
+    return button
+  }))
+
+  const minutes = [...new Set(daySlots.filter(at => new Date(at).getHours() === hour).map(at => new Date(at).getMinutes()))]
+  els.appointmentMinutes.replaceChildren(...minutes.map(value => {
+    const button = makeEl('button', '', String(value).padStart(2, '0'))
+    button.type = 'button'
+    button.dataset.appointmentMinute = String(value)
+    button.setAttribute('aria-pressed', String(value === minute))
+    button.setAttribute('aria-label', `${value} 分`)
+    return button
+  }))
+
+  els.appointmentPreview.textContent = `约在 ${appointmentLabel(draft)}，${appointmentInText(draft - Date.now())}。`
+  els.appointmentConfirm.disabled = appointmentBusy
+}
+
+function openAppointmentDialog() {
+  if (screen !== 'idle') return
+  appointmentSlots = appointmentSlotsNow()
+  if (!appointmentSlots.length) return
+  const mine = (state?.appointments || []).find(item => item.mine)
+  appointmentDraftAt = mine && appointmentSlots.includes(mine.at) ? mine.at : appointmentSlots[0]
+  renderAppointmentDialog()
+  if (!els.appointmentDialog.open) els.appointmentDialog.showModal()
+}
+
+function pickAppointmentSlot(test) {
+  const found = appointmentSlots.find(test)
+  if (found !== undefined) appointmentDraftAt = found
+  renderAppointmentDialog()
+}
+
+function handleAppointmentPick(event) {
+  const button = event.target.closest?.('button')
+  if (!button) return
+  if (button.dataset.appointmentDay !== undefined) {
+    const key = button.dataset.appointmentDay
+    pickAppointmentSlot(at => appointmentDayKey(at) === key)
+    return
+  }
+  if (button.dataset.appointmentHour !== undefined) {
+    const dayKey = appointmentDayKey(appointmentDraftAt)
+    const hour = Number(button.dataset.appointmentHour)
+    pickAppointmentSlot(at => appointmentDayKey(at) === dayKey && new Date(at).getHours() === hour)
+    return
+  }
+  if (button.dataset.appointmentMinute !== undefined) {
+    const dayKey = appointmentDayKey(appointmentDraftAt)
+    const hour = new Date(appointmentDraftAt).getHours()
+    const minute = Number(button.dataset.appointmentMinute)
+    pickAppointmentSlot(at => appointmentDayKey(at) === dayKey
+      && new Date(at).getHours() === hour && new Date(at).getMinutes() === minute)
+  }
+}
+
+async function confirmAppointment() {
+  if (appointmentBusy || !appointmentDraftAt) return
+  const at = appointmentDraftAt
+  appointmentBusy = true
+  els.appointmentConfirm.disabled = true
+  try {
+    const nextState = await api('api/appointments', { method: 'POST', body: { at } })
+    appointmentBusy = false
+    applyActionState(nextState)
+    els.appointmentDialog.close()
+    showToast(`记下了：${appointmentLabel(at)}。到点了来写个词。`)
+    els.appointmentScroll.scrollLeft = 0
+    schedulePoll(400)
+  } catch (error) {
+    appointmentBusy = false
+    showToast(error.message || '这个时间没约上，再试一次。')
+  } finally {
+    appointmentBusy = false
+    if (els.appointmentDialog.open) renderAppointmentDialog()
+  }
 }
 
 const CHOICE_LABEL = { like: '喜欢', dislike: '不喜欢', meh: '没感觉' }
@@ -968,6 +1205,7 @@ function updateCountdowns() {
     node.textContent = left > 0 ? `${Math.ceil(left / 1000)} 秒` : '马上'
   }
   if (screen === 'activity') updateActivityLive()
+  if (screen === 'idle') updateAppointmentsLive()
 }
 
 // ───────────────────────── 一起活动 ─────────────────────────
@@ -1790,6 +2028,20 @@ function bindEvents() {
   })
 
   els.cancelBtn.addEventListener('click', cancelWord)
+  els.appointmentAdd.addEventListener('click', openAppointmentDialog)
+  els.appointmentList.addEventListener('click', event => {
+    const chip = event.target.closest?.('.appointment-chip')
+    if (!chip || appointmentBusy) return
+    respondAppointment(Number(chip.dataset.appointmentAt), chip.classList.contains('is-mine'))
+  })
+  els.appointmentDialog.addEventListener('click', handleAppointmentPick)
+  els.appointmentConfirm.addEventListener('click', confirmAppointment)
+  els.appointmentScroll.addEventListener('wheel', event => {
+    if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
+    if (els.appointmentScroll.scrollWidth <= els.appointmentScroll.clientWidth) return
+    els.appointmentScroll.scrollLeft += event.deltaY
+    event.preventDefault()
+  }, { passive: false })
   els.shareBtn.addEventListener('click', shareInvite)
 
   els.messageForm.addEventListener('submit', event => {

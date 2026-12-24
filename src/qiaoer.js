@@ -27,6 +27,10 @@ export const DEFAULTS = {
   endingMs: 10 * MIN,     // “散场”画面保留 10 分钟
   inviteMs: 60 * 1000,    // 没有自己定时的活动，一张邀请等对方点头的默认时间
   activityMaxMs: 20 * MIN, // 兜底：再长的活动也不能把房间永远占着
+  appointmentWindowMs: 24 * 60 * MIN, // 只约未来 24 小时里的时间
+  appointmentSlotMs: 10 * MIN,         // 预约按十分钟一格
+  appointmentLeadMs: 60 * 1000,        // 太近的时间来不及
+  appointmentGraceMs: 5 * MIN,         // 到点后留五分钟，提醒“该写词了”
   maxWord: 80,
   maxMessage: 500,
   maxCandidates: 30,
@@ -75,6 +79,10 @@ export class Qiaoer {
     this.endingMs = settings.endingMs
     this.inviteMs = settings.inviteMs
     this.activityMaxMs = settings.activityMaxMs
+    this.appointmentWindowMs = settings.appointmentWindowMs
+    this.appointmentSlotMs = settings.appointmentSlotMs
+    this.appointmentLeadMs = settings.appointmentLeadMs
+    this.appointmentGraceMs = settings.appointmentGraceMs
     this.maxWord = settings.maxWord
     this.maxMessage = settings.maxMessage
     this.maxCandidates = settings.maxCandidates
@@ -87,6 +95,7 @@ export class Qiaoer {
     this.rooms = new Map()
     this.endings = new Map()
     this.reports = []
+    this.appointments = new Map() // sid → { at, createdAt }：一个人只留一个“我几点来”
 
     this.lastAiErrorAt = 0
     this.onChange = null
@@ -106,6 +115,7 @@ export class Qiaoer {
       rooms: [...this.rooms.values()],
       endings: [...this.endings.entries()],
       reports: this.reports.slice(-200),
+      appointments: [...this.appointments].map(([sid, item]) => ({ sid, ...item })),
     }
   }
 
@@ -132,6 +142,12 @@ export class Qiaoer {
       }
       this.endings = new Map(Array.isArray(data.endings) ? data.endings : [])
       this.reports = Array.isArray(data.reports) ? data.reports : []
+      this.appointments = new Map()
+      for (const item of Array.isArray(data.appointments) ? data.appointments : []) {
+        if (item && validSid(item.sid) && Number.isFinite(item.at)) {
+          this.appointments.set(item.sid, { at: item.at, createdAt: Number.isFinite(item.createdAt) ? item.createdAt : item.at })
+        }
+      }
       return true
     } catch {
       return false
@@ -178,6 +194,7 @@ export class Qiaoer {
       serverNow: now,
       phase,
       waitingCount,
+      appointments: this.#appointmentView(sid, now),
       activities: this.activities.list(),
       aiTrouble: this.lastAiErrorAt > 0 && now - this.lastAiErrorAt < 2 * MIN,
       entry: entry ? {
@@ -198,6 +215,20 @@ export class Qiaoer {
     }
     if (changed) this._changed()
     return result
+  }
+
+  /** 预约板：只报时间和人数，不带别人的 sid。inMs 是相对服务端 now 的毫秒数。 */
+  #appointmentView(sid, now) {
+    const buckets = new Map()
+    for (const [owner, item] of this.appointments) {
+      const bucket = buckets.get(item.at) || { at: item.at, count: 0, mine: false }
+      bucket.count += 1
+      if (owner === sid) bucket.mine = true
+      buckets.set(item.at, bucket)
+    }
+    return [...buckets.values()]
+      .sort((left, right) => left.at - right.at)
+      .map(bucket => ({ ...bucket, inMs: Math.max(0, bucket.at - now) }))
   }
 
   #roomView(room, sid, now) {
@@ -288,6 +319,12 @@ export class Qiaoer {
         changed = true
       }
     }
+    for (const [sid, appointment] of this.appointments) {
+      if (now >= appointment.at + this.appointmentGraceMs) {
+        this.appointments.delete(sid)
+        changed = true
+      }
+    }
     // 举报要是永远留着，就对不起“散场即删”这四个字了。
     const reportCutoff = now - 7 * 24 * 60 * 60 * 1000
     if (this.reports.some(report => report.at < reportCutoff)) {
@@ -344,6 +381,41 @@ export class Qiaoer {
       this.entries.delete(entry.id)
       this._changed()
     }
+    return this.snapshot(sid)
+  }
+
+  // ───────────────────────── 约个时间 ─────────────────────────
+
+  /**
+   * 说一声“我几点来”。
+   *
+   * 一次只留一个时间（再约就是把票挪过去）；对不齐整十分钟的会往前对齐。
+   * 只收未来 24 小时内、至少还差一分钟的时间。
+   */
+  appoint(sid, rawAt) {
+    const now = this.now()
+    this.cleanup(now)
+    if (typeof rawAt !== 'number' || !Number.isFinite(rawAt)) {
+      throw new QiaoerError(400, 'bad_time', '挑一个时间。')
+    }
+    const at = Math.ceil(rawAt / this.appointmentSlotMs) * this.appointmentSlotMs
+    if (at - now < this.appointmentLeadMs) {
+      throw new QiaoerError(400, 'too_soon', '这个时间太近了，挑一个再晚一点的。')
+    }
+    if (at - now > this.appointmentWindowMs) {
+      throw new QiaoerError(400, 'too_far', '只约未来 24 小时里的时间。')
+    }
+    const existing = this.appointments.get(sid)
+    if (existing && existing.at === at) return this.snapshot(sid)
+    this.appointments.set(sid, { at, createdAt: existing?.createdAt ?? now })
+    this._changed()
+    return this.snapshot(sid)
+  }
+
+  cancelAppointment(sid) {
+    const now = this.now()
+    this.cleanup(now)
+    if (this.appointments.delete(sid)) this._changed()
     return this.snapshot(sid)
   }
 

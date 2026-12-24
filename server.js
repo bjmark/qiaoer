@@ -115,9 +115,24 @@ if (inviteMs !== undefined) {
   relayTiming.inviteMs = inviteMs
 }
 
+// 预约（几点来）的粒度、窗口也可以在验收时缩短。
+const appointmentTiming = {}
+for (const [key, envName, minimum] of [
+  ['appointmentSlotMs', 'QIAOER_APPOINTMENT_SLOT_MS', 50],
+  ['appointmentLeadMs', 'QIAOER_APPOINTMENT_LEAD_MS', 0],
+  ['appointmentWindowMs', 'QIAOER_APPOINTMENT_WINDOW_MS', 1000],
+  ['appointmentGraceMs', 'QIAOER_APPOINTMENT_GRACE_MS', 0],
+]) {
+  if (process.env[envName] === undefined) continue
+  const value = Number(process.env[envName])
+  if (Number.isFinite(value) && value >= minimum) appointmentTiming[key] = value
+  else console.warn(`[巧儿] 忽略 ${envName}=${process.env[envName]}（至少 ${minimum} 毫秒）`)
+}
+
 const qiaoer = new Qiaoer({
   ai: aiConfigured ? matcher : null,
   ...timing,
+  ...appointmentTiming,
   activities: defaultActivities({ duet: duetTiming, unison: unisonTiming, relay: relayTiming }),
   log: message => log(`[巧儿] ${message}`),
 })

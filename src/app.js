@@ -97,6 +97,7 @@ export function createHttpServer(options) {
     messagesPerSid: 30, messagesPerIp: 120, messageWindowMs: 60 * 1000,
     invitesPerSid: 20, invitesPerIp: 60, inviteWindowMs: 60 * 1000,
     activityPerSid: 120, activityPerIp: 300, activityWindowMs: 60 * 1000,
+    appointmentsPerSid: 30, appointmentsPerIp: 60, appointmentWindowMs: 60 * 1000,
     ...(options.limits ?? {}),
   }
   const submitSid = new SlidingWindow(limits.submitsPerSid, limits.submitWindowMs)
@@ -107,6 +108,8 @@ export function createHttpServer(options) {
   const inviteIp = new SlidingWindow(limits.invitesPerIp, limits.inviteWindowMs)
   const activitySid = new SlidingWindow(limits.activityPerSid, limits.activityWindowMs)
   const activityIp = new SlidingWindow(limits.activityPerIp, limits.activityWindowMs)
+  const appointmentSid = new SlidingWindow(limits.appointmentsPerSid, limits.appointmentWindowMs)
+  const appointmentIp = new SlidingWindow(limits.appointmentsPerIp, limits.appointmentWindowMs)
   const root = path.resolve(publicDir)
   const build = publicBuildId(root)
 
@@ -120,6 +123,8 @@ export function createHttpServer(options) {
     inviteIp.prune(now)
     activitySid.prune(now)
     activityIp.prune(now)
+    appointmentSid.prune(now)
+    appointmentIp.prune(now)
   }, 60 * 1000)
   limiterSweeper.unref?.()
 
@@ -156,6 +161,10 @@ export function createHttpServer(options) {
     }
     log.error('[巧儿] 请求出错：', error?.stack || error)
     json(res, 500, { error: 'server_error', message: '巧儿绊了一下，再试一次。' })
+  }
+
+  function stateJson(res, snapshot) {
+    json(res, 200, { ...snapshot, build })
   }
 
   function requireSid(req) {
@@ -282,7 +291,7 @@ export function createHttpServer(options) {
 
     if (pathname === '/api/state' && req.method === 'GET') {
       const sid = requireSid(req)
-      json(res, 200, { ...qiaoer.snapshot(sid), build })
+      stateJson(res, qiaoer.snapshot(sid))
       return
     }
 
@@ -293,13 +302,29 @@ export function createHttpServer(options) {
       const ip = clientIp(req)
       rateLimit(submitSid.take(sid, now))
       rateLimit(submitIp.take(ip, now))
-      json(res, 200, qiaoer.submit(sid, body.text))
+      stateJson(res, qiaoer.submit(sid, body.text))
       return
     }
 
     if (pathname === '/api/entries/cancel' && req.method === 'POST') {
       const sid = requireSid(req)
-      json(res, 200, qiaoer.cancel(sid))
+      stateJson(res, qiaoer.cancel(sid))
+      return
+    }
+
+    if (pathname === '/api/appointments' && req.method === 'POST') {
+      const sid = requireSid(req)
+      const body = await readJson(req)
+      const now = Date.now()
+      rateLimit(appointmentSid.take(sid, now))
+      rateLimit(appointmentIp.take(clientIp(req), now))
+      stateJson(res, qiaoer.appoint(sid, body.at))
+      return
+    }
+
+    if (pathname === '/api/appointments/cancel' && req.method === 'POST') {
+      const sid = requireSid(req)
+      stateJson(res, qiaoer.cancelAppointment(sid))
       return
     }
 
@@ -313,16 +338,16 @@ export function createHttpServer(options) {
         const now = Date.now()
         rateLimit(messageSid.take(sid, now))
         rateLimit(messageIp.take(clientIp(req), now))
-        json(res, 200, qiaoer.postMessage(sid, roomId, body.text))
+        stateJson(res, qiaoer.postMessage(sid, roomId, body.text))
         return
       }
       if (action === 'leave') {
-        json(res, 200, qiaoer.leave(sid, roomId))
+        stateJson(res, qiaoer.leave(sid, roomId))
         return
       }
       if (action === 'report') {
         const body = await readJson(req)
-        json(res, 200, qiaoer.report(sid, roomId, body.messageId ?? null))
+        stateJson(res, qiaoer.report(sid, roomId, body.messageId ?? null))
         return
       }
     }
@@ -334,7 +359,7 @@ export function createHttpServer(options) {
       const now = Date.now()
       rateLimit(inviteSid.take(sid, now))
       rateLimit(inviteIp.take(clientIp(req), now))
-      json(res, 200, qiaoer.inviteActivity(sid, inviteMatch[1], body.activityId))
+      stateJson(res, qiaoer.inviteActivity(sid, inviteMatch[1], body.activityId))
       return
     }
 
@@ -346,7 +371,7 @@ export function createHttpServer(options) {
       const now = Date.now()
       rateLimit(inviteSid.take(sid, now))
       rateLimit(inviteIp.take(clientIp(req), now))
-      json(res, 200, qiaoer.respondInvite(sid, inviteActionMatch[1], inviteActionMatch[2], inviteActionMatch[3]))
+      stateJson(res, qiaoer.respondInvite(sid, inviteActionMatch[1], inviteActionMatch[2], inviteActionMatch[3]))
       return
     }
 
@@ -357,14 +382,14 @@ export function createHttpServer(options) {
       const now = Date.now()
       rateLimit(activitySid.take(sid, now))
       rateLimit(activityIp.take(clientIp(req), now))
-      json(res, 200, qiaoer.activityAction(sid, activityActionMatch[1], body))
+      stateJson(res, qiaoer.activityAction(sid, activityActionMatch[1], body))
       return
     }
 
     const activityStopMatch = pathname.match(/^\/api\/rooms\/([A-Za-z0-9_]+)\/activity\/stop$/)
     if (activityStopMatch && req.method === 'POST') {
       const sid = requireSid(req)
-      json(res, 200, qiaoer.stopActivity(sid, activityStopMatch[1]))
+      stateJson(res, qiaoer.stopActivity(sid, activityStopMatch[1]))
       return
     }
 
