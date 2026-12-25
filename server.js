@@ -16,6 +16,7 @@ import { createHttpServer } from './src/app.js'
 import { DeepSeekMatcher } from './src/ai.js'
 import { defaultActivities } from './src/activities/index.js'
 import { installRoomObserver } from './experiments/human-agent/observe.mjs'
+import { HumanAgentPool } from './src/human-agent/pool.mjs'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -145,6 +146,19 @@ if (process.env.QIAOER_LAB_EVENTS) {
   installRoomObserver(qiaoer, process.env.QIAOER_LAB_EVENTS)
 }
 
+// 正式版的 AI 搭子：有人单独等够一会儿就有一位来陪。
+// QIAOER_AGENT=0 可以完全关掉；QIAOER_AGENT_WAIT_MS 改“等多久”。
+const agentEnabled = process.env.QIAOER_AGENT !== '0' && process.env.QIAOER_AGENT !== 'false'
+const agentWaitMs = timingFromEnv('QIAOER_AGENT_WAIT_MS') ?? 20_000
+const agentPool = agentEnabled && aiConfigured
+  ? new HumanAgentPool({
+      qiaoer,
+      baseUrl: `http://127.0.0.1:${PORT}`,
+      waitMs: agentWaitMs,
+      log: message => log(`[AI 搭子] ${message}`),
+    })
+  : null
+
 // ── 写入：防抖、原子替换、权限 600 ──────────────────────────────
 
 let saveTimer = null
@@ -194,6 +208,7 @@ httpServer.on('error', error => {
 })
 
 httpServer.listen(PORT, HOST, () => {
+  agentPool?.start()
   if (startupWarning) log(`[巧儿] ${startupWarning}`)
   log('')
   log('  巧儿已经开门。')
@@ -201,6 +216,9 @@ httpServer.listen(PORT, HOST, () => {
   for (const address of lanAddresses()) log(`  同一 Wi-Fi：http://${address}:${PORT}`)
   log('')
   log(`  AI：${aiConfigured ? '已就绪（DeepSeek）' : '没有找到凭据，只能使用兜底连线'}`)
+  log(agentPool
+    ? `  AI 搭子：开启（有人单独等满 ${Math.round(agentWaitMs / 1000)} 秒会来）`
+    : `  AI 搭子：${agentEnabled ? '没找到模型凭据，未开启' : '已关闭（QIAOER_AGENT）'}`)
   log(`  数据：${DATA_FILE}`)
   log('  按 Ctrl+C 关门。')
   log('')
@@ -214,6 +232,7 @@ function shutdown() {
     clearTimeout(saveTimer)
     saveTimer = null
   }
+  agentPool?.stop()
   saveNow()
   httpServer.close(() => process.exit(0))
   setTimeout(() => process.exit(0), 800).unref()

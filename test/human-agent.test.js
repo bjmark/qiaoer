@@ -8,20 +8,21 @@ import { fileURLToPath } from 'node:url'
 import { Qiaoer } from '../src/qiaoer.js'
 import { createHttpServer } from '../src/app.js'
 import { defaultActivities } from '../src/activities/index.js'
-import { LabClient } from '../experiments/human-agent/client.mjs'
-import { PersonaChatModel } from '../experiments/human-agent/chat-model.mjs'
+import { LabClient } from '../src/human-agent/client.mjs'
+import { PersonaChatModel } from '../src/human-agent/chat-model.mjs'
 import {
   DEFAULT_PERSONA,
   buildSystemPrompt,
   buildTurnPrompt,
   pickWord,
-} from '../experiments/human-agent/persona.mjs'
-import { parseChatReply, parseDuetChoice } from '../experiments/human-agent/reply.mjs'
-import { SimulatedHuman } from '../experiments/human-agent/simulated-human.mjs'
+} from '../src/human-agent/persona.mjs'
+import { parseChatReply, parseDuetChoice } from '../src/human-agent/reply.mjs'
+import { SimulatedHuman } from '../src/human-agent/simulated-human.mjs'
 import { installRoomObserver } from '../experiments/human-agent/observe.mjs'
-import { chooseFreshCast, markUsed } from '../experiments/human-agent/cast.mjs'
-import { PERSONAS } from '../experiments/human-agent/persona.mjs'
-import { DEFAULT_TIMING, openingDelay, replyDelays, withTiming } from '../experiments/human-agent/timing.mjs'
+import { chooseFreshCast, markUsed } from '../src/human-agent/cast.mjs'
+import { PERSONAS } from '../src/human-agent/persona.mjs'
+import { DEFAULT_TIMING, openingDelay, replyDelays, withTiming } from '../src/human-agent/timing.mjs'
+import { HumanAgentPool } from '../src/human-agent/pool.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const PUBLIC = path.resolve(__dirname, '..', 'public')
@@ -142,6 +143,9 @@ test('人设和提示词：把屋子的开头、聊天记录和此刻该做什�
   assert.match(system, /打错字/)
   assert.match(system, /从小红书来的/)
   assert.match(system, /先把问题答了/)
+  assert.match(system, /你是怎么看出来的/)
+  assert.match(system, /被你发现了/)
+  assert.equal(system.includes('你就是一个真人'), false)
 
   const room = { yourWord: '热水', otherWord: '冬天', line: '热水和冬天凑到一起，像刚进屋的那口气。' }
   const messages = [
@@ -514,4 +518,35 @@ test('接受「一起听」：十段都表态，最后收成一张结果卡', as
   assert.equal(transcript.duets[0].result?.tone, 'complete')
   assert.equal(transcript.ending.reason, 'other-left')
   assert.equal(transcript.turns.length, 0)
+})
+
+test('正式版 AgentPool：有人单独等了一会儿，会自动来一个 AI 搭子', async t => {
+  const { base, qiaoer } = await startLab(t)
+  const model = scriptedModel(['{"messages":["诶 好巧"]}'])
+  const pool = new HumanAgentPool({
+    qiaoer,
+    baseUrl: base,
+    waitMs: 20,
+    tickMs: 5,
+    timing: fastTiming({ openingMinMs: 20, openingMaxMs: 20 }),
+    random: () => 0.5,
+    createModel: () => model,
+    log: () => {},
+  })
+  pool.start()
+  t.after(() => pool.stop())
+
+  const human = new LabClient({ baseUrl: base, sid: HUMAN_SID })
+  await human.submit('雨')
+  const chat = await waitFor(async () => {
+    const state = await human.state()
+    return state.phase === 'chat' ? state : null
+  }, { timeoutMs: 3000, label: 'AI 搭子自动补位' })
+  assert.ok(PERSONAS.some(persona => persona.words.some(word => word.text === chat.room.otherWord)))
+
+  await waitFor(async () => agentTexts(await human.state()).length >= 1, { label: 'AI 搭子开口' })
+  assert.equal(agentTexts(await human.state())[0], '诶 好巧')
+
+  await human.leave(chat.room.id)
+  await waitFor(() => pool.active === null, { label: 'AI 搭子这一轮收场' })
 })

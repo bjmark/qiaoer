@@ -5,7 +5,7 @@
  * 所有外发动作都走和浏览器相同的接口。
  */
 
-import { safetyIssue } from '../../src/safety.js'
+import { safetyIssue } from '../safety.js'
 import {
   DEFAULT_PERSONA,
   buildDuetChoicePrompt,

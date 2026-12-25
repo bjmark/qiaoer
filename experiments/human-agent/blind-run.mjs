@@ -16,11 +16,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 
-import { LabClient } from './client.mjs'
-import { PersonaChatModel } from './chat-model.mjs'
-import { chooseFreshCast, markUsed, readUsed, writeUsed } from './cast.mjs'
-import { SimulatedHuman } from './simulated-human.mjs'
-import { randomBetween } from './timing.mjs'
+import { LabClient } from '../../src/human-agent/client.mjs'
+import { PersonaChatModel } from '../../src/human-agent/chat-model.mjs'
+import { chooseFreshCast, markUsed, readUsed, writeUsed } from '../../src/human-agent/cast.mjs'
+import { SimulatedHuman } from '../../src/human-agent/simulated-human.mjs'
+import { randomBetween } from '../../src/human-agent/timing.mjs'
 
 const root = path.resolve(import.meta.dirname, '..', '..')
 const baseUrl = process.env.QIAOER_LAB_URL || 'http://127.0.0.1:4321'

@@ -5,7 +5,7 @@
  * 凭据只在内存里用，不打印、不写盘。
  */
 
-import { DeepSeekMatcher, AiError, extractModelText } from '../../src/ai.js'
+import { DeepSeekMatcher, AiError, extractModelText } from '../ai.js'
 
 const DEFAULT_MAX_TOKENS = 700
 
