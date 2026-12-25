@@ -54,7 +54,7 @@ async function main() {
     await fresh(a, BASE)
     await snap(a, '01-idle-mobile.png')
     assert.equal(await a.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), true, 'landing: no horizontal overflow')
-    assert.equal(await a.text('#poolText'), '此刻还没有人，你是第一个')
+    assert.match(await a.text('#poolText'), /^此刻有 \d+ 个词，也在等一个回音$/)
 
     // 2. 怎么玩
     await a.click('#howBtn')

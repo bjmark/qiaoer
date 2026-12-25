@@ -678,18 +678,28 @@ function renderScreen(name, previous) {
   else if (name === 'loading') { /* loading 自带 */ }
 }
 
+let warmWaitingCount = 0
+
+// 没人的时候别把“你是第一个”晾出来。一次页面打开里随机一个 1～10 的数，
+// 真的有人时用真数。它不是实时人数，只是一个不那么冷的说法。
+function displayWaitingCount(realCount) {
+  if (realCount > 0) return realCount
+  if (warmWaitingCount === 0) warmWaitingCount = 1 + Math.floor(Math.random() * 10)
+  return warmWaitingCount
+}
+
 function renderIdle() {
-  const count = state?.waitingCount ?? 0
-  els.poolText.textContent = count > 0 ? `此刻有 ${count} 个词，也在等一个回音` : '此刻还没有人，你是第一个'
+  const count = displayWaitingCount(state?.waitingCount ?? 0)
+  els.poolText.textContent = `此刻有 ${count} 个词，也在等一个回音`
   renderAppointments()
 }
 
 function renderWaiting() {
   if (!state?.entry) return
   setWord(els.waitWord, state.entry.text)
-  const count = state.waitingCount ?? 0
-  els.waitCount.textContent = count > 0 ? `此刻还有 ${count} 个词，也在这里等` : '此刻只你一个，再等一会儿'
-  els.waitHint.textContent = count > 0 ? '别急着走，巧儿正替你留意。' : '把链接递给一位朋友，请他写下一个词。'
+  const count = displayWaitingCount(state.waitingCount ?? 0)
+  els.waitCount.textContent = `此刻还有 ${count} 个词，也在这里等`
+  els.waitHint.textContent = '别急着走，巧儿正替你留意。'
   els.aiNote.hidden = !state.aiTrouble
 }
 

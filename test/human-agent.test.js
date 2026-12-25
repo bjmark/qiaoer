@@ -508,6 +508,9 @@ test('接受「一起听」：十段都表态，最后收成一张结果卡', as
   assert.ok(completed, '一起听应该走完十段')
   assert.equal(completed.room.activityResults.at(-1).type, 'duet')
   assert.equal(completed.room.activityResults.at(-1).tone, 'complete')
+  await waitFor(() => sim.transcript.duets.at(-1)?.result?.tone === 'complete', {
+    label: 'AI 搭子也看见了一起听的结果',
+  })
 
   await human.leave(chat.room.id)
   const transcript = await runPromise
