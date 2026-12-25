@@ -18,7 +18,7 @@ import process from 'node:process'
 
 import { LabClient } from './client.mjs'
 import { PersonaChatModel } from './chat-model.mjs'
-import { DEFAULT_PERSONA, pickWord } from './persona.mjs'
+import { chooseFreshCast, markUsed, readUsed, writeUsed } from './cast.mjs'
 import { SimulatedHuman } from './simulated-human.mjs'
 import { randomBetween } from './timing.mjs'
 
@@ -32,6 +32,8 @@ const pollMs = Number(process.env.QIAOER_LAB_WATCH_MS || 300)
 const eventsFile = process.env.QIAOER_LAB_EVENTS
   ? path.resolve(process.env.QIAOER_LAB_EVENTS)
   : null
+const usedFile = path.resolve(process.env.QIAOER_LAB_USED
+  || path.join(root, '.work', 'human-agent', 'used.json'))
 
 const log = message => console.log(`[blind] ${message}`)
 
@@ -82,7 +84,12 @@ async function main() {
       continue
     }
 
-    const wordInfo = pickWord(DEFAULT_PERSONA, Math.random, [entry.text])
+    // 每轮换一个没用过的人设和词，别再让上一轮聊过的人“碰巧”出现。
+    const used = readUsed(usedFile)
+    const cast = chooseFreshCast(used, Math.random, [entry.text])
+    markUsed(used, cast)
+    writeUsed(usedFile, used)
+    const { persona, wordInfo } = cast
     const client = new LabClient({ baseUrl })
     const transcriptFile = path.join(outDir, `blind-${stamp()}.json`)
     let lastWrite = 0
@@ -97,7 +104,7 @@ async function main() {
     const human = new SimulatedHuman({
       client,
       model,
-      persona: DEFAULT_PERSONA,
+      persona,
       wordInfo,
       timing: {},
       log: message => console.log(`[agent] ${message}`),

@@ -18,6 +18,8 @@ import {
 import { parseChatReply } from '../experiments/human-agent/reply.mjs'
 import { SimulatedHuman } from '../experiments/human-agent/simulated-human.mjs'
 import { installRoomObserver } from '../experiments/human-agent/observe.mjs'
+import { chooseFreshCast, markUsed } from '../experiments/human-agent/cast.mjs'
+import { PERSONAS } from '../experiments/human-agent/persona.mjs'
 import { DEFAULT_TIMING, openingDelay, replyDelays, withTiming } from '../experiments/human-agent/timing.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -58,6 +60,7 @@ function fastTiming(overrides = {}) {
     distractionChance: 0,
     inviteWaitMinMs: 4,
     inviteWaitMaxMs: 4,
+    leaveChance: 0,
     ...overrides,
   }
 }
@@ -121,6 +124,10 @@ test('人设和提示词：把屋子的开头、聊天记录和此刻该做什�
   assert.match(system, /小满/)
   assert.match(system, /AI/)
   assert.match(system, /一起/)
+  assert.match(system, /女生/)
+  assert.match(system, /打错字/)
+  assert.match(system, /从小红书来的/)
+  assert.match(system, /先把问题答了/)
 
   const room = { yourWord: '热水', otherWord: '冬天', line: '热水和冬天凑到一起，像刚进屋的那口气。' }
   const messages = [
@@ -315,4 +322,112 @@ test('实验观察日志：把每一条 postMessage 都记下来', async t => {
   assert.deepEqual(events.map(event => event.message.text), ['你好呀', '嘿嘿'])
   assert.equal(events[0].roomId, room.id)
   assert.equal(events[0].sid, first)
+})
+
+test('轮换：用过的人设和词不再出现', () => {
+  const used = { usedPersonaIds: ['xiaoman'], usedWords: ['晒被子'] }
+  const first = chooseFreshCast(used, () => 0, ['海风'])
+  assert.notEqual(first.persona.id, 'xiaoman')
+  assert.notEqual(first.wordInfo.text, '海风')
+  assert.notEqual(first.wordInfo.text, '晒被子')
+
+  markUsed(used, first)
+  const second = chooseFreshCast(used, () => 0)
+  assert.notEqual(second.persona.id, first.persona.id)
+  markUsed(used, second)
+  assert.throws(() => chooseFreshCast(used, () => 0), /没有没用过/)
+  assert.equal(PERSONAS.length, 3)
+})
+
+test('随机的主动离开：说一句告别，然后自己先走', async t => {
+  const { base } = await startLab(t)
+  const human = new LabClient({ baseUrl: base, sid: HUMAN_SID })
+  await human.submit('雨')
+
+  const model = scriptedModel([
+    '{"messages":["诶 好巧"]}',
+    '{"messages":["我先走啦 拜拜"]}',
+  ])
+  const sim = new SimulatedHuman({
+    client: new LabClient({ baseUrl: base }),
+    model,
+    wordInfo: { text: '海风', note: '傍晚骑车的时候，海风一直往脸上吹。' },
+    timing: fastTiming({
+      leaveAfterMinTurns: 1,
+      leaveChance: 1,
+      leaveAfterMessageMinMs: 1,
+      leaveAfterMessageMaxMs: 1,
+    }),
+    random: () => 0.5,
+    log: () => {},
+  })
+  const runPromise = sim.run()
+  runPromise.catch(() => {})
+  t.after(() => sim.stop())
+
+  const ended = await waitFor(async () => {
+    const state = await human.state()
+    return state.phase === 'ended' ? state : null
+  }, { label: '仿真访客主动离开' })
+  assert.equal(ended.ending.reason, 'other-left')
+
+  const transcript = await runPromise
+  assert.equal(transcript.ending.reason, 'left')
+  assert.deepEqual(transcript.turns.map(turn => turn.kind), ['opening', 'leave'])
+  assert.equal(transcript.messages.at(-1).text, '我先走啦 拜拜')
+})
+
+test('刚要发时对方又说了新话：这一版作废，重新听', async t => {
+  const { base } = await startLab(t)
+  const human = new LabClient({ baseUrl: base, sid: HUMAN_SID })
+  await human.submit('雾')
+
+  let roomId = null
+  let calls = 0
+  const prompts = []
+  const model = {
+    async complete({ prompt }) {
+      prompts.push(prompt)
+      calls += 1
+      if (calls === 1) {
+        setTimeout(() => { human.message(roomId, '第二句').catch(() => {}) }, 10)
+        return '{"messages":["第一句"]}'
+      }
+      return '{"messages":["答第二句"]}'
+    },
+  }
+  const sim = new SimulatedHuman({
+    client: new LabClient({ baseUrl: base }),
+    model,
+    wordInfo: { text: '路灯', note: '回来路上盯着看了一会儿' },
+    timing: fastTiming({
+      openingMinMs: 5000,
+      openingMaxMs: 5000,
+      readMinMs: 80,
+      readPerCharMs: 0,
+      readMaxMs: 80,
+    }),
+    random: () => 0.5,
+    log: () => {},
+  })
+  const runPromise = sim.run()
+  runPromise.catch(() => {})
+  t.after(() => sim.stop())
+
+  const chat = await waitFor(async () => {
+    const state = await human.state()
+    return state.phase === 'chat' ? state : null
+  }, { label: '被配上' })
+  roomId = chat.room.id
+  await human.message(roomId, '你好')
+
+  await waitFor(async () => agentTexts(await human.state()).length >= 1, { label: '回新话' })
+  assert.deepEqual(agentTexts(await human.state()), ['答第二句'])
+  assert.equal(calls, 2)
+  assert.equal(prompts[1].includes('第二句'), true)
+
+  await human.leave(roomId)
+  const transcript = await runPromise
+  assert.deepEqual(transcript.turns.map(turn => turn.kind), ['reply'])
+  assert.deepEqual(transcript.turns[0].messages, ['答第二句'])
 })

@@ -67,6 +67,26 @@ node -e "const t=require('./.work/human-agent/transcripts/'+require('fs').readdi
 - 延迟：读得更慢、想得更久、打字更慢（约 100～180ms/字），走神概率升到 20%；
   默认响应会比第一轮晚一倍左右。
 
+## 第二轮之后调了什么（第三轮）
+
+第二轮：7 分 10 秒、35 条。上一轮的三点消掉了（18 轮全是 1 条、平均 8.1 字、
+回复中位 8.9 秒），但 4 分 45 秒时你说了“完了，你不是人”。这一轮的反馈：
+
+- **两次都是“晒被子”、同一个人设**：一下就认出来了。
+- 不要指出对方的错字；按最可能的意思接，猜不出就回“？”或问一句。
+- 问“你怎么知道这里”时，就答“从小红书来的”。
+- 可以随机地主动离开。
+- 你连发消息时，上一版的回复还在排队，会答非所问。
+
+第三轮的改动：
+
+- `used.json` 轮换：从没用过的人设和词里挑。前两轮的 `xiaoman` / `晒被子`
+  已经记进去了；第三轮会换人、换词（已在 `persona.mjs` 里多备了两个人设）。
+- 提示词：不指出错字、先答对方问你的问题、被问来源就答“从小红书来的”。
+- 主动离开：`leaveAfterMinTurns = 4` 之后，每轮有 `leaveChance = 0.08` 的概率说一句
+  告别，停 `leaveAfterMessageMinMs`～`leaveAfterMessageMaxMs`（默认 1.6～3.6 秒）后离开。
+- 正要发的时候对方又说了新话：这一版作废，重新听、重新写，不再把旧答案排队发出去。
+
 ## 可调的小旋钮
 
 节奏都能从环境变量之外覆盖（`SimulatedHuman` 的 `timing` 参数）；盲测运行时常用的是：
@@ -77,6 +97,7 @@ node -e "const t=require('./.work/human-agent/transcripts/'+require('fs').readdi
 | `QIAOER_LAB_DATA` | `.work/human-agent/live/state.json` | 和服务端同一个状态文件，监听器只读它 |
 | `QIAOER_LAB_EVENTS` | 不设 | 服务端和监听器共用的实验观察日志（可选；设了能补齐“最后一句”） |
 | `QIAOER_LAB_OUT` | `.work/human-agent/transcripts` | 聊天记录写到这里 |
+| `QIAOER_LAB_USED` | `.work/human-agent/used.json` | 已用过的人设和词；轮换靠它，别删 |
 | `QIAOER_LAB_JOIN_MIN_MS` / `QIAOER_LAB_JOIN_MAX_MS` | 2500 / 9000 | 看到你的词后，它隔多久也写下自己的词 |
 | `QIAOER_LAB_WATCH_MS` | 300 | 盯状态文件的间隔 |
 
@@ -91,10 +112,11 @@ npm test
 ```
 
 测试用假模型走了整局：写词、等待、被配、开场、回话、被邀“一起”、婉拒、被问 AI、对方离开；
-也测了“对方先开口就不抢着发开场白”。不会消耗真实 API。
+也测了“对方先开口就不抢着发开场白”、换人换词、随机主动离开、发送前新消息作废重来。
+不会消耗真实 API。
 
 真模型的端到端冒烟（这次实验期间）在 `.work/human-agent/dryrun/` 下跑过，
-第一轮盲测的记录在 `.work/human-agent/live/transcripts/`，第二轮在 `live2/`。
+第一轮盲测的记录在 `.work/human-agent/live/transcripts/`，第二轮在 `live2/`，第三轮在 `live3/`。
 
 ## 记录里有什么
 

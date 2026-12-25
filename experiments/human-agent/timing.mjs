@@ -38,6 +38,12 @@ export const DEFAULT_TIMING = Object.freeze({
   inviteWaitMinMs: 5000,
   inviteWaitMaxMs: 12000,
 
+  // 聊着聊着，也可能自己先走：每隔几轮有一点概率。
+  leaveAfterMinTurns: 4,
+  leaveChance: 0.08,
+  leaveAfterMessageMinMs: 1600,
+  leaveAfterMessageMaxMs: 3600,
+
   // 第一轮复盘之后：默认只发一条；超过 15 字就算长，会退回去重写。
   maxBubbles: 1,
   maxBubbleChars: 30,

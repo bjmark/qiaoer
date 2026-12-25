@@ -174,6 +174,7 @@ export class SimulatedHuman {
     const fallbackByKind = {
       opening: ['诶 好巧'],
       invite: ['先不啦'],
+      leave: ['我先走啦 拜拜'],
       reply: ['嗯嗯'],
       nudge: ['？'],
     }
@@ -244,7 +245,8 @@ export class SimulatedHuman {
     if (trigger.kind === 'opening' && humanMessages.length > handledHumanCount) {
       return { state: latest, handledHumanCount, ended: false, skipped: true }
     }
-    if (trigger.kind !== 'opening' && humanMessages.length === handledHumanCount && trigger.kind !== 'invite') {
+    if (trigger.kind !== 'opening' && trigger.kind !== 'invite' && trigger.kind !== 'leave'
+      && humanMessages.length === handledHumanCount) {
       return { state: latest, handledHumanCount, ended: false, skipped: true }
     }
 
@@ -277,6 +279,18 @@ export class SimulatedHuman {
 
     this.log(`准备回 ${messages.length} 条（等 ${delays.firstDelayMs}ms，后面 ${JSON.stringify(delays.gapsMs)}）`)
     await this.sleep(delays.firstDelayMs)
+
+    // 等的时候对方又发来新话：刚才想好的这一版作废，重新听他说话。
+    // 不然就会出现“上一轮没答完又冒出下一句”的排队感。
+    const beforeSend = await this.#getState()
+    if (beforeSend.phase !== 'chat' || !beforeSend.room || beforeSend.room.id !== roomId) {
+      return { state: beforeSend, handledHumanCount, ended: true }
+    }
+    const latestHumanCount = beforeSend.room.messages.filter(message => !message.mine).length
+    if (latestHumanCount > nextHandled) {
+      this.log('刚要发，对方又说了新话，重新听一遍。')
+      return { state: beforeSend, handledHumanCount, ended: false, skipped: true }
+    }
 
     let after = latest
     let sentCount = 0
@@ -412,8 +426,9 @@ export class SimulatedHuman {
           handledHumanCount = result.handledHumanCount
           openingDone = true
           pendingInviteNames = []
-          turns += 1
           if (result.ended) continue
+          if (result.skipped) continue
+          turns += 1
         } else if (!openingDone && !hasWaitingInvite && Date.now() >= openingDueAt) {
           const result = await this.#takeTurn({
             state,
@@ -424,8 +439,9 @@ export class SimulatedHuman {
           state = result.state
           handledHumanCount = result.handledHumanCount
           openingDone = true
-          turns += 1
           if (result.ended) continue
+          if (result.skipped) continue
+          turns += 1
         } else {
           await this.sleep(this.timing.pollChatMs)
           state = await this.#getState()
@@ -434,6 +450,37 @@ export class SimulatedHuman {
 
         if (turns >= this.maxTurns) {
           this.log(`到了这一轮的对话上限（${this.maxTurns}），先停下。`)
+          break
+        }
+
+        if (turns >= this.timing.leaveAfterMinTurns && this.random() < this.timing.leaveChance) {
+          this.log(`第 ${turns} 轮，这次随机决定自己先走。`)
+          const leaving = await this.#takeTurn({
+            state,
+            roomId: room.id,
+            handledHumanCount,
+            trigger: { kind: 'leave' },
+          })
+          state = leaving.state
+          handledHumanCount = leaving.handledHumanCount
+          if (leaving.ended) continue
+          if (leaving.skipped) continue
+          turns += 1
+          if (!leaving.ended && state.phase === 'chat') {
+            const pause = Math.round(randomBetween(
+              this.timing.leaveAfterMessageMinMs,
+              this.timing.leaveAfterMessageMaxMs,
+              this.random,
+            ))
+            await this.sleep(pause)
+            try {
+              state = await this.client.leave(room.id)
+              this.#applyState(state)
+              this.transcript.leftByAgent = true
+            } catch (error) {
+              this.log(`主动离开没成功：${error.message}`)
+            }
+          }
           break
         }
       }
