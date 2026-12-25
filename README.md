@@ -77,9 +77,10 @@ npm start
 
 有时候，池子里只有你一个人在等。你写下一个词、**单独等满 20 秒**之后，巧儿会请一位
 **AI 搭子**来陪你。它和浏览器里的真人走同一套 HTTP 接口、匹配、房间和活动规则；
-只在「此刻恰好只有一个真人在等」的时候出现，同一时间最多一位。
+只在「此刻恰好只有一个真人在等」、而且还有空位时出现；默认最多 3 位同时在线。
 
-- 默认开启；`QIAOER_AGENT=0` 关掉，`QIAOER_AGENT_WAIT_MS` 改等待多久（默认 20000，最少 1000）。
+- 默认开启；`QIAOER_AGENT=0` 关掉，`QIAOER_AGENT_WAIT_MS` 改等待多久（默认 20000，最少 1000），
+  `QIAOER_AGENT_MAX` 改同时在线上限（默认 3）。
 - **怎么玩里明说**“巧儿里有时会有 AI 搭子来陪你”，但房间里不挂标——这是有意的盲测。
 - 被问“你是 AI 吗”时：先可以反问“你是怎么看出来的？”；只要对方给了理由（哪怕只是“感觉”），
   就承认“我是巧儿的 AI 搭子，不是真人”；再问第二遍就直接承认。提示词在
@@ -134,6 +135,7 @@ npm start
 | `TRUST_PROXY` | 不启用 | 在反向代理后面时设 `1`，才会信 `X-Forwarded-For` |
 | `QIAOER_AGENT` | 默认开启 | 设为 `0` / `false` 关掉 AI 搭子 |
 | `QIAOER_AGENT_WAIT_MS` | `20000` | 一个人单独等多久后，AI 搭子会来（最少 1000 毫秒） |
+| `QIAOER_AGENT_MAX` | `3` | 同一时间最多几位 AI 搭子在线 |
 | `QIAOER_WAIT_MS`、`QIAOER_IDLE_MS`、`QIAOER_PRESENCE_MS` | 10 分钟 / 10 分钟 / 45 秒 | 给验收和演示用的小旋钮（最少 1000 毫秒） |
 
 邀请默认等 60 秒；一起听默认是 5 秒倒计时、30 秒一段、第 10 秒可表态。给验收用的快进旋钮有 `QIAOER_INVITE_MS`、`QIAOER_DUET_COUNTDOWN_MS`、`QIAOER_DUET_CLIP_MS`、`QIAOER_DUET_CHOICES_MS`、`QIAOER_DUET_LEAD_MS`、`QIAOER_DUET_SKIP_MS`、`QIAOER_DUET_ADVANCE_MS`、`QIAOER_DUET_MAX_MS`；异口同声有 `QIAOER_UNISON_ANSWER_MS`、`QIAOER_UNISON_REVEAL_MS`、`QIAOER_UNISON_MAX_MS`，一起接一句有 `QIAOER_RELAY_MAX_MS`；预约有 `QIAOER_APPOINTMENT_SLOT_MS`、`QIAOER_APPOINTMENT_LEAD_MS`、`QIAOER_APPOINTMENT_WINDOW_MS`、`QIAOER_APPOINTMENT_GRACE_MS`。不设就用 `src/activities/` 里各自的默认值（预约的默认值在 `src/qiaoer.js`）。
@@ -164,7 +166,7 @@ screenshots/           手机（390×844，2x）和桌面的验收截图
 ## 验收 & 测试
 
 ```bash
-npm test          # 67 个单元 / 接口测试，用的是注入的假 AI
+npm test          # 68 个单元 / 接口测试，用的是注入的假 AI
 ```
 
 覆盖了：匿名状态、词池在场判断、AI 传入的候选和选中的 id、出错的兜底、聊天隔离、倒计时被消息重置、十分钟散场并删除消息、离开与举报、限频、持久化恢复、JSON 解析，以及邀请过期/婉拒/撤回/抢单、活动期间暂停倒计时、一起听的答题、跳过、按停、超时、刷新恢复与活动随房间删除；异口同声的翻牌前隐藏、限时翻开和答案汇总；一起接一句的轮流写入、限字数和故事结果。

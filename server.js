@@ -150,11 +150,13 @@ if (process.env.QIAOER_LAB_EVENTS) {
 // QIAOER_AGENT=0 可以完全关掉；QIAOER_AGENT_WAIT_MS 改“等多久”。
 const agentEnabled = process.env.QIAOER_AGENT !== '0' && process.env.QIAOER_AGENT !== 'false'
 const agentWaitMs = timingFromEnv('QIAOER_AGENT_WAIT_MS') ?? 20_000
+const agentMaxActive = Math.max(1, Math.floor(Number(process.env.QIAOER_AGENT_MAX) || 3))
 const agentPool = agentEnabled && aiConfigured
   ? new HumanAgentPool({
       qiaoer,
       baseUrl: `http://127.0.0.1:${PORT}`,
       waitMs: agentWaitMs,
+      maxActive: agentMaxActive,
       log: message => log(`[AI 搭子] ${message}`),
     })
   : null
@@ -217,7 +219,7 @@ httpServer.listen(PORT, HOST, () => {
   log('')
   log(`  AI：${aiConfigured ? '已就绪（DeepSeek）' : '没有找到凭据，只能使用兜底连线'}`)
   log(agentPool
-    ? `  AI 搭子：开启（有人单独等满 ${Math.round(agentWaitMs / 1000)} 秒会来）`
+    ? `  AI 搭子：开启（有人单独等满 ${Math.round(agentWaitMs / 1000)} 秒会来；最多同时 ${agentMaxActive} 位）`
     : `  AI 搭子：${agentEnabled ? '没找到模型凭据，未开启' : '已关闭（QIAOER_AGENT）'}`)
   log(`  数据：${DATA_FILE}`)
   log('  按 Ctrl+C 关门。')

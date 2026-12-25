@@ -551,5 +551,50 @@ test('正式版 AgentPool：有人单独等了一会儿，会自动来一个 AI 
   assert.equal(agentTexts(await human.state())[0], '诶 好巧')
 
   await human.leave(chat.room.id)
-  await waitFor(() => pool.active === null, { label: 'AI 搭子这一轮收场' })
+  await waitFor(() => pool.activeCount === 0, { label: 'AI 搭子这一轮收场' })
+})
+
+test('AgentPool：最多同时 3 位 AI；有空位后，下一位等着的人会被接上', async t => {
+  const { base, qiaoer } = await startLab(t)
+  const model = { async complete() { return '{"messages":["诶 好巧"]}' } }
+  const pool = new HumanAgentPool({
+    qiaoer,
+    baseUrl: base,
+    waitMs: 20,
+    tickMs: 5,
+    timing: fastTiming({ openingMinMs: 20, openingMaxMs: 20 }),
+    random: () => 0.5,
+    createModel: () => model,
+    log: () => {},
+  })
+  pool.start()
+  t.after(() => pool.stop())
+
+  const clients = [1, 2, 3, 4].map(n => new LabClient({ baseUrl: base, sid: `human-${n}`.padEnd(32, 'x') }))
+  const rooms = []
+  for (let i = 0; i < 3; i += 1) {
+    await clients[i].submit(`词${i}`)
+    const chat = await waitFor(async () => {
+      const state = await clients[i].state()
+      return state.phase === 'chat' ? state : null
+    }, { timeoutMs: 3000, label: `第 ${i + 1} 位 AI 搭子` })
+    rooms.push(chat.room.id)
+  }
+  assert.equal(pool.activeCount, 3)
+
+  await clients[3].submit('第四个词')
+  await sleep(120)
+  assert.equal((await clients[3].state()).phase, 'waiting')
+  assert.equal(pool.activeCount, 3)
+
+  await clients[0].leave(rooms[0])
+  const fourth = await waitFor(async () => {
+    const state = await clients[3].state()
+    return state.phase === 'chat' ? state : null
+  }, { timeoutMs: 3000, label: '空出名额后的第四位' })
+  rooms.push(fourth.room.id)
+  assert.equal(pool.activeCount, 3)
+
+  for (let i = 1; i < 4; i += 1) await clients[i].leave(rooms[i])
+  await waitFor(() => pool.activeCount === 0, { label: '三位 AI 搭子都收场' })
 })

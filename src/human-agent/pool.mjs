@@ -4,7 +4,8 @@
  * 一个人写下词、单独等了一会儿之后，池子会替他/她请来一位现在没在忙的、
  * 没用过的人设，让 ta 按和浏览器一样的 HTTP 接口走完整场。
  *
- * 只在有人等、而且没有别的 AI 搭子在忙的时候才出现；从不让两位 AI 搭子互相配对。
+ * 有人单独等够 waitMs，且还有空位时就请一位；默认最多 3 位同时在线。
+ * 从不让两位 AI 搭子互相配对。
  * 不把聊天正文写到盘上；日志里也不打印内容。
  */
 
@@ -18,6 +19,7 @@ export class HumanAgentPool {
     qiaoer,
     baseUrl = `http://127.0.0.1:${process.env.PORT || 4317}`,
     waitMs = 20_000,
+    maxActive = 3,
     tickMs = 1_000,
     log = () => {},
     random = Math.random,
@@ -29,6 +31,7 @@ export class HumanAgentPool {
     this.qiaoer = qiaoer
     this.baseUrl = baseUrl
     this.waitMs = waitMs
+    this.maxActive = Math.max(1, Math.floor(Number(maxActive) || 3))
     this.tickMs = tickMs
     this.log = log
     this.random = random
@@ -37,7 +40,7 @@ export class HumanAgentPool {
     this.createClient = createClient ?? (() => new LabClient({ baseUrl: this.baseUrl }))
 
     this.timer = null
-    this.active = null
+    this.sessions = new Map() // client.sid → session
     this.agentSids = new Set()
     this.attemptedEntryIds = new Set()
     this.seenBySid = new Map()
@@ -55,19 +58,21 @@ export class HumanAgentPool {
   stop() {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
-    this.active?.sim?.stop?.()
+    for (const session of this.sessions.values()) session.sim.stop?.()
   }
 
-  /** 每一秒看一眼池子；有人单独待够了，就让 AI 搭子去陪。 */
+  get activeCount() {
+    return this.sessions.size
+  }
+
+  /** 每一秒看一眼池子；有人单独待够了、又有空位，就让 AI 搭子去陪。 */
   tick(now = Date.now()) {
     for (const id of this.attemptedEntryIds) {
       if (!this.qiaoer.entries?.has?.(id)) this.attemptedEntryIds.delete(id)
     }
 
-    if (this.active) {
-      this.#watchActive(now)
-      return
-    }
+    for (const session of [...this.sessions.values()]) this.#watchSession(session, now)
+    if (this.sessions.size >= this.maxActive) return
 
     const waiting = this.qiaoer.presentEntries(now).filter(entry => !this.agentSids.has(entry.sid))
     if (waiting.length !== 1) return
@@ -97,27 +102,28 @@ export class HumanAgentPool {
         cancelling: false,
       }
       this.agentSids.add(client.sid)
-      this.active = session
+      this.sessions.set(client.sid, session)
 
       session.runPromise = sim.run()
       Promise.resolve(session.runPromise).then(
         () => this.log('AI 搭子这一轮结束了。'),
         () => this.log('AI 搭子这一轮没有走到最后。'),
       ).finally(() => {
-        if (this.active === session) this.active = null
+        if (this.sessions.get(client.sid) === session) this.sessions.delete(client.sid)
         this.agentSids.delete(client.sid)
       })
       this.log(`有人单独等了 ${Math.max(0, Math.round((now - entry.createdAt) / 1000))} 秒；AI 搭子来陪 ta。`)
     } catch (error) {
-      this.active = null
-      if (client) this.agentSids.delete(client.sid)
+      if (client) {
+        this.sessions.delete(client.sid)
+        this.agentSids.delete(client.sid)
+      }
       this.log(`AI 搭子没能来：${error.message}`)
     }
   }
 
   /** 如果等的人先走了、又没配上，就让 AI 搭子收回自己的词，别占着池子。 */
-  #watchActive(now) {
-    const session = this.active
+  #watchSession(session, now) {
     if (!session || session.cancelling) return
     if (this.qiaoer.getRoom(session.client.sid)) return
     const stillWaiting = this.qiaoer.presentEntries(now).some(entry => entry.sid === session.entrySid)
