@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 
 import { Qiaoer } from '../src/qiaoer.js'
 import { createHttpServer } from '../src/app.js'
+import { defaultActivities } from '../src/activities/index.js'
 import { LabClient } from '../experiments/human-agent/client.mjs'
 import { PersonaChatModel } from '../experiments/human-agent/chat-model.mjs'
 import {
@@ -15,7 +16,7 @@ import {
   buildTurnPrompt,
   pickWord,
 } from '../experiments/human-agent/persona.mjs'
-import { parseChatReply } from '../experiments/human-agent/reply.mjs'
+import { parseChatReply, parseDuetChoice } from '../experiments/human-agent/reply.mjs'
 import { SimulatedHuman } from '../experiments/human-agent/simulated-human.mjs'
 import { installRoomObserver } from '../experiments/human-agent/observe.mjs'
 import { chooseFreshCast, markUsed } from '../experiments/human-agent/cast.mjs'
@@ -61,11 +62,14 @@ function fastTiming(overrides = {}) {
     inviteWaitMinMs: 4,
     inviteWaitMaxMs: 4,
     leaveChance: 0,
+    duetPollMs: 20,
+    duetAnswerMinMs: 1,
+    duetAnswerMaxMs: 1,
     ...overrides,
   }
 }
 
-async function startLab(t) {
+async function startLab(t, options = {}) {
   const qiaoer = new Qiaoer({
     ai: {
       async choose(text, candidates) {
@@ -73,6 +77,7 @@ async function startLab(t) {
       },
     },
     waitMs: 60000,
+    ...options,
   })
   const server = createHttpServer({ qiaoer, publicDir: PUBLIC, log: { error() {} } })
   await new Promise((resolve, reject) => {
@@ -117,6 +122,15 @@ test('parseChatReply：空、形状不对、不是 JSON 都抛错', () => {
   assert.throws(() => parseChatReply('{"messages":[]}'), /空/)
   assert.throws(() => parseChatReply('我觉得可以'), /JSON/)
   assert.throws(() => parseChatReply('{"messages":[{"foo":1}]}'), /空/)
+})
+
+test('parseDuetChoice：只认 like / meh / dislike', () => {
+  assert.equal(parseDuetChoice('{"choice":"like"}'), 'like')
+  assert.equal(parseDuetChoice('```json\n{"choice":"meh"}\n```'), 'meh')
+  assert.equal(parseDuetChoice('{"choice":"dislike"} 好'), 'dislike')
+  assert.equal(parseDuetChoice('like'), 'like')
+  assert.throws(() => parseDuetChoice('{"choice":"love"}'), /like/)
+  assert.throws(() => parseDuetChoice('我不知道'), /like/)
 })
 
 test('人设和提示词：把屋子的开头、聊天记录和此刻该做什么都带上', () => {
@@ -222,11 +236,11 @@ test('整局：等词、配对、开场、回话、婉拒邀请、被问是不�
   assert.equal(agentTexts(await human.state()).at(-1), '热水 哈哈 刚接的')
   assert.match(seen[1].prompt, /对方：你写的啥词呀/)
 
-  await human.inviteActivity(roomId, 'duet')
+  await human.inviteActivity(roomId, 'unison')
   await waitFor(async () => {
     const state = await human.state()
     return state.room?.invites?.[0]?.status === 'declined'
-  }, { label: '婉拒一起听' })
+  }, { label: '婉拒异口同声' })
   await waitFor(async () => agentTexts(await human.state()).length >= 3, { label: '婉拒后接一句' })
   assert.equal(agentTexts(await human.state()).at(-1), '先不啦 我就想随便聊聊')
   assert.match(seen[2].prompt, /邀请/)
@@ -430,4 +444,74 @@ test('刚要发时对方又说了新话：这一版作废，重新听', async t 
   const transcript = await runPromise
   assert.deepEqual(transcript.turns.map(turn => turn.kind), ['reply'])
   assert.deepEqual(transcript.turns[0].messages, ['答第二句'])
+})
+
+test('接受「一起听」：十段都表态，最后收成一张结果卡', async t => {
+  const duet = {
+    countdownMs: 120,
+    clipMs: 280,
+    choicesMs: 60,
+    leadMs: 10,
+    skipMs: 40,
+    advanceMs: 40,
+    maxMs: 30000,
+    inviteMs: 3000,
+  }
+  const { base } = await startLab(t, { activities: defaultActivities({ duet }) })
+  const human = new LabClient({ baseUrl: base, sid: HUMAN_SID })
+  await human.submit('雨')
+
+  const model = scriptedModel(Array.from({ length: 10 }, () => '{"choice":"like"}'))
+  const sim = new SimulatedHuman({
+    client: new LabClient({ baseUrl: base }),
+    model,
+    wordInfo: { text: '路灯', note: '回来路上盯着看了一会儿' },
+    timing: fastTiming({ openingMinMs: 1000, openingMaxMs: 1000 }),
+    random: () => 0.5,
+    log: () => {},
+  })
+  const runPromise = sim.run()
+  runPromise.catch(() => {})
+  t.after(() => sim.stop())
+
+  const chat = await waitFor(async () => {
+    const state = await human.state()
+    return state.phase === 'chat' ? state : null
+  }, { label: '被配上' })
+  await human.inviteActivity(chat.room.id, 'duet')
+
+  const started = await waitFor(async () => {
+    const state = await human.state()
+    return state.room?.activity?.type === 'duet' ? state : null
+  }, { label: '接受一起听的邀请' })
+  assert.equal(started.room.activity.phase, 'countdown')
+
+  let completed = null
+  const deadline = Date.now() + 15000
+  while (Date.now() < deadline) {
+    const state = await human.state()
+    if (state.phase === 'ended') break
+    if (state.room && !state.room.activity && state.room.activityResults?.length) {
+      completed = state
+      break
+    }
+    const activity = state.room?.activity
+    if (activity?.type === 'duet' && activity.choicesOpen && !activity.myChoice) {
+      await human.answerDuet(chat.room.id, 'like')
+    }
+    await sleep(10)
+  }
+  assert.ok(completed, '一起听应该走完十段')
+  assert.equal(completed.room.activityResults.at(-1).type, 'duet')
+  assert.equal(completed.room.activityResults.at(-1).tone, 'complete')
+
+  await human.leave(chat.room.id)
+  const transcript = await runPromise
+  assert.equal(transcript.duets.length, 1)
+  assert.equal(transcript.duets[0].answers.length, 10)
+  assert.deepEqual(transcript.duets[0].answers.map(answer => answer.index), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+  assert.ok(transcript.duets[0].answers.every(answer => answer.choice === 'like'))
+  assert.equal(transcript.duets[0].result?.tone, 'complete')
+  assert.equal(transcript.ending.reason, 'other-left')
+  assert.equal(transcript.turns.length, 0)
 })

@@ -44,6 +44,11 @@ export const DEFAULT_TIMING = Object.freeze({
   leaveAfterMessageMinMs: 1600,
   leaveAfterMessageMaxMs: 3600,
 
+  // 一起听：看歌看得多快、什么时候选喜欢/没感觉/不喜欢。
+  duetPollMs: 500,
+  duetAnswerMinMs: 800,
+  duetAnswerMaxMs: 9000,
+
   // 第一轮复盘之后：默认只发一条；超过 15 字就算长，会退回去重写。
   maxBubbles: 1,
   maxBubbleChars: 30,

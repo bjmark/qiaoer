@@ -1,13 +1,15 @@
 /**
  * 一个“仿真访客”的实验实现：它像真人一样等词、被配上、然后在同一个房间里聊天。
  *
- * 它只做一件事：聊天。不接“一起”的活动，不发邀请；对方递来的邀请会婉拒。
- * 所有外发消息都走和浏览器相同的接口。
+ * 平时聊天；对方递来「一起听」会接受并听完；其它活动会婉拒。它自己不发邀请。
+ * 所有外发动作都走和浏览器相同的接口。
  */
 
 import { safetyIssue } from '../../src/safety.js'
 import {
   DEFAULT_PERSONA,
+  buildDuetChoicePrompt,
+  buildDuetChoiceSystem,
   buildSystemPrompt,
   buildTurnPrompt,
   pickWord,
@@ -19,7 +21,7 @@ import {
   replyDelays,
   withTiming,
 } from './timing.mjs'
-import { parseChatReply } from './reply.mjs'
+import { parseChatReply, parseDuetChoice } from './reply.mjs'
 
 function nowIso(ms = Date.now()) {
   return new Date(ms).toISOString()
@@ -67,6 +69,7 @@ export class SimulatedHuman {
       room: null,
       messages: [],
       turns: [],
+      duets: [],
       ending: null,
     }
     this._seenMessageIds = new Set()
@@ -348,6 +351,108 @@ export class SimulatedHuman {
     }
   }
 
+  /** 一起听时，按这个人设的口味选 like / meh / dislike。 */
+  async #chooseDuetChoice(activity) {
+    const prompt = buildDuetChoicePrompt({ activity })
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      try {
+        const raw = await this.model.complete({
+          system: buildDuetChoiceSystem(this.persona),
+          prompt,
+        })
+        return parseDuetChoice(raw)
+      } catch (error) {
+        this.log(`一起听选不出来（第 ${attempt} 次）：${error.message}`)
+      }
+    }
+    const roll = this.random()
+    return roll < 0.45 ? 'like' : roll < 0.8 ? 'meh' : 'dislike'
+  }
+
+  /**
+   * 对方接受了「一起听」之后，一段一段听下去。
+   * 到能表态的时候，过一会儿再选；等别人说话的时候只看不说。
+   */
+  async #playDuet(state) {
+    const roomId = state.room.id
+    const activityId = state.room.activity.id
+    const record = { id: activityId, startedAt: nowIso(), answers: [], result: null }
+    this.transcript.duets.push(record)
+    this.log('接受了「一起听」，开始听。')
+    this.#emit()
+
+    let lastIndex = null
+    let choice = null
+    let dueAt = null
+
+    while (!this.stopped) {
+      if (state.phase !== 'chat' || !state.room) break
+      const activity = state.room.activity
+      if (!activity || activity.id !== activityId) break
+
+      if (activity.index !== lastIndex) {
+        lastIndex = activity.index
+        choice = null
+        dueAt = null
+      }
+
+      if (choice === null && activity.clip) {
+        choice = await this.#chooseDuetChoice(activity)
+        this.log(`第 ${activity.index + 1} 段「${activity.clip.title}」——想选 ${choice}`)
+      }
+
+      if (choice !== null && activity.myChoice === null && activity.choicesOpen) {
+        if (dueAt === null) {
+          const left = Math.max(0, Number(activity.clipLeftMs) || 0)
+          const cap = Math.max(0, left - 50)
+          const wait = Math.min(
+            cap,
+            Math.round(randomBetween(
+              this.timing.duetAnswerMinMs,
+              this.timing.duetAnswerMaxMs,
+              this.random,
+            )),
+          )
+          dueAt = Date.now() + wait
+          this.log(`这一段等 ${wait}ms 再选。`)
+        }
+        if (Date.now() < dueAt) {
+          await this.sleep(Math.min(this.timing.duetPollMs, dueAt - Date.now()))
+          state = await this.#getState()
+          continue
+        }
+        try {
+          state = await this.client.answerDuet(roomId, choice)
+          this.#applyState(state)
+          this.log(`选了：${choice}`)
+          record.answers.push({
+            index: activity.index,
+            title: activity.clip?.title || '',
+            artist: activity.clip?.artist || '',
+            choice,
+            at: nowIso(),
+          })
+          dueAt = null
+          continue
+        } catch (error) {
+          this.log(`这一选没送到：${error.message}`)
+          await this.sleep(Math.max(200, this.timing.duetPollMs))
+          state = await this.#getState()
+          continue
+        }
+      }
+
+      await this.sleep(this.timing.duetPollMs)
+      state = await this.#getState()
+    }
+
+    record.finishedAt = nowIso()
+    record.result = state.room?.activityResults?.at(-1) ?? null
+    this.#emit()
+    this.log(`一起听结束（选了 ${record.answers.length} 次）。`)
+    return state
+  }
+
   /** 提交自己的词，开始等；被配上了就聊到散场或超时。 */
   async run() {
     this._startedAt = Date.now()
@@ -387,7 +492,14 @@ export class SimulatedHuman {
           this.log(`配上了：${JSON.stringify(room.yourWord)} ↔ ${JSON.stringify(room.otherWord)}；理由：${room.line}`)
         }
 
-        // “一起”的邀请：不接，等几秒像人一样婉拒。
+        // 正在一起听：这一段由 #playDuet 接管（选歌、等拍子、回到聊天）。
+        if (room.activity) {
+          openingDone = true
+          state = await this.#playDuet(state)
+          continue
+        }
+
+        // “一起”的邀请：一起听就接；别的活动婉拒。
         const pendingFromOther = (room.invites || []).filter(invite =>
           !invite.mine && invite.status === 'pending' && !declinedInvites.has(invite.id))
         for (const invite of pendingFromOther) {
@@ -398,7 +510,25 @@ export class SimulatedHuman {
         }
         const dueInvites = pendingFromOther.filter(invite => inviteDueAt.get(invite.id) <= Date.now())
         if (dueInvites.length > 0) {
+          let acceptedDuet = false
           for (const invite of dueInvites) {
+            if (invite.activityId === 'duet') {
+              inviteDueAt.delete(invite.id)
+              declinedInvites.add(invite.id)
+              try {
+                state = await this.client.acceptInvite(room.id, invite.id)
+                this.#applyState(state)
+                acceptedDuet = Boolean(state.room?.activity)
+                if (acceptedDuet) {
+                  pendingInviteNames = []
+                  this.log('接受了「一起听」的邀请。')
+                }
+              } catch (error) {
+                this.log(`接受一起听没成功（可能已经过期）：${error.message}`)
+              }
+              if (acceptedDuet) break
+              continue
+            }
             try {
               state = await this.client.declineInvite(room.id, invite.id)
               this.#applyState(state)
@@ -411,6 +541,7 @@ export class SimulatedHuman {
           }
           if (state.phase !== 'chat' || !state.room) continue
           room = state.room
+          if (acceptedDuet || room.activity) continue
         }
 
         const hasWaitingInvite = pendingFromOther.some(invite => inviteDueAt.has(invite.id))

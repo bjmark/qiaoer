@@ -68,3 +68,28 @@ export function parseChatReply(raw, { maxBubbles = 3, maxBubbleChars = 180 } = {
   if (messages.length === 0) throw new ChatReplyError('模型给了空消息', { code: 'empty' })
   return messages
 }
+
+const DUET_CHOICES = new Set(['like', 'meh', 'dislike'])
+
+/** 一起听时的选择：只要 like / meh / dislike 这三个之一。 */
+export function parseDuetChoice(raw) {
+  const text = stripFence(raw)
+  let value = null
+  try {
+    value = JSON.parse(text)
+  } catch {
+    const first = text.indexOf('{')
+    const last = text.lastIndexOf('}')
+    if (first >= 0 && last > first) {
+      try { value = JSON.parse(text.slice(first, last + 1)) } catch { /* 见下 */ }
+    }
+  }
+  let choice = ''
+  if (typeof value === 'string') choice = value.trim().toLowerCase()
+  else if (value && typeof value.choice === 'string') choice = value.choice.trim().toLowerCase()
+  else if (DUET_CHOICES.has(text.trim().toLowerCase())) choice = text.trim().toLowerCase()
+  if (!DUET_CHOICES.has(choice)) {
+    throw new ChatReplyError('一起听的选择不是 like / meh / dislike', { code: 'bad_duet_choice' })
+  }
+  return choice
+}

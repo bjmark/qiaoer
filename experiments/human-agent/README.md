@@ -10,7 +10,8 @@
 - 通过和浏览器一样的 HTTP 接口写词、等匹配、发消息、被限频。服务端没有给它开任何后门。
 - 有自己虚构的人设、词、记性；会等一会儿再回、一般只发一条短消息、偶尔慢半拍、偶尔说“不知道”。
 - 被问“你是 AI 吗”时按普通人被问到的反应来，不承认。
-- 只聊天。不会发“一起”的邀请；对方发来的会先婉拒，再自然接一句。
+- 自己不发“一起”的邀请；对方递来的「一起听」会接受并陪他听完；
+  「异口同声」「一起接一句」仍会婉拒。
 - 不开新接口，不改 `src/`、不改 `public/`、不改部署脚本；只在 `server.js` 加了一个由
   `QIAOER_LAB_EVENTS` 打开的观察日志钩子（不设就完全不走），防止最后一句被漏记。
 
@@ -87,6 +88,20 @@ node -e "const t=require('./.work/human-agent/transcripts/'+require('fs').readdi
   告别，停 `leaveAfterMessageMinMs`～`leaveAfterMessageMaxMs`（默认 1.6～3.6 秒）后离开。
 - 正要发的时候对方又说了新话：这一版作废，重新听、重新写，不再把旧答案排队发出去。
 
+## 接受「一起听」
+
+第三轮之后加上的：对方递来 `duet`（一起听）的邀请时，不再婉拒——
+
+- 等 `inviteWaitMinMs`～`inviteWaitMaxMs`（默认 5～12 秒）后，走同一个
+  `/api/rooms/:id/invites/:inviteId/accept` 接口接受。其它活动仍婉拒。
+- 进入活动后每 `duetPollMs`（500ms）看一次 `/api/state`。每一段有歌名和歌手后，
+  用人设和当前歌名让模型在心里选 `like` / `meh` / `dislike`
+  （`buildDuetChoicePrompt`，读出来只给代码，不会当成聊天消息发出去）。
+- 能表态以后，再过 `duetAnswerMinMs`～`duetAnswerMaxMs`（0.8～9 秒，且不会拖过
+  这一段结束）才发 `{ action: 'answer', value }`。都选完、这一首放完，服务端自己往下走。
+- 十段走完（或对方按停 / 到上限）会回到聊天；`buildTurnPrompt` 会把最近一张活动结果
+  带进去。选了什么记在 transcript 的 `duets` 里。
+
 ## 可调的小旋钮
 
 节奏都能从环境变量之外覆盖（`SimulatedHuman` 的 `timing` 参数）；盲测运行时常用的是：
@@ -102,7 +117,8 @@ node -e "const t=require('./.work/human-agent/transcripts/'+require('fs').readdi
 | `QIAOER_LAB_WATCH_MS` | 300 | 盯状态文件的间隔 |
 
 代码里的 `timing.mjs` 控制：读对方消息多久、想多久、打字多久、分几条、间隔多久、
-走神概率、开场等待、婉拒“一起”的等待等。`persona.mjs` 是人设和提示词。
+走神概率、开场等待、接受或婉拒“一起”的等待、一起听的 poll 和表态延迟等。
+`persona.mjs` 是人设和提示词。
 
 ## 自动测试
 
@@ -112,7 +128,8 @@ npm test
 ```
 
 测试用假模型走了整局：写词、等待、被配、开场、回话、被邀“一起”、婉拒、被问 AI、对方离开；
-也测了“对方先开口就不抢着发开场白”、换人换词、随机主动离开、发送前新消息作废重来。
+也测了“对方先开口就不抢着发开场白”、换人换词、随机主动离开、发送前新消息作废重来、
+接受「一起听」并陪对方走完十段。
 不会消耗真实 API。
 
 真模型的端到端冒烟（这次实验期间）在 `.work/human-agent/dryrun/` 下跑过，
@@ -121,7 +138,8 @@ npm test
 ## 记录里有什么
 
 `blind-*.json`：`word`（双方词和连线理由）、`messages`（谁在什么时候说了什么）、
-`turns`（模型每轮想发的几条、延迟、是否用了兜底）、`ending`（散场原因、时长、条数）。
+`turns`（模型每轮想发的几条、延迟、是否用了兜底）、
+`duets`（一起听的每段选择和结果）、`ending`（散场原因、时长、条数）。
 如果对方最后一句发完立刻点了结束，监听器会从状态文件里把漏掉的那条补回来
 （`recovered: true`）。
 

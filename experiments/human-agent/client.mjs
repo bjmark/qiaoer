@@ -81,11 +81,25 @@ export class LabClient {
     })
   }
 
+  acceptInvite(roomId, inviteId) {
+    return this.#request(
+      `/api/rooms/${encodeURIComponent(roomId)}/invites/${encodeURIComponent(inviteId)}/accept`,
+      { method: 'POST', body: {} },
+    )
+  }
+
   declineInvite(roomId, inviteId) {
     return this.#request(
       `/api/rooms/${encodeURIComponent(roomId)}/invites/${encodeURIComponent(inviteId)}/decline`,
       { method: 'POST', body: {} },
     )
+  }
+
+  answerDuet(roomId, value) {
+    return this.#request(`/api/rooms/${encodeURIComponent(roomId)}/activity/actions`, {
+      method: 'POST',
+      body: { action: 'answer', value },
+    })
   }
 
   leave(roomId) {
