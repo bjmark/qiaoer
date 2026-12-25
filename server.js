@@ -15,6 +15,7 @@ import { Qiaoer } from './src/qiaoer.js'
 import { createHttpServer } from './src/app.js'
 import { DeepSeekMatcher } from './src/ai.js'
 import { defaultActivities } from './src/activities/index.js'
+import { installRoomObserver } from './experiments/human-agent/observe.mjs'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -137,6 +138,12 @@ const qiaoer = new Qiaoer({
   log: message => log(`[巧儿] ${message}`),
 })
 if (restoredData) qiaoer.restore(restoredData)
+
+// 只给本地真人仿真实验用：设了 QIAOER_LAB_EVENTS 才把每一条消息另记一份，
+// 免得对方发完最后一句就点结束、房间被删掉后聊天记录里漏掉那一句。
+if (process.env.QIAOER_LAB_EVENTS) {
+  installRoomObserver(qiaoer, process.env.QIAOER_LAB_EVENTS)
+}
 
 // ── 写入：防抖、原子替换、权限 600 ──────────────────────────────
 

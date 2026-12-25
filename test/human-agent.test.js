@@ -1,0 +1,314 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import { Qiaoer } from '../src/qiaoer.js'
+import { createHttpServer } from '../src/app.js'
+import { LabClient } from '../experiments/human-agent/client.mjs'
+import { PersonaChatModel } from '../experiments/human-agent/chat-model.mjs'
+import {
+  DEFAULT_PERSONA,
+  buildSystemPrompt,
+  buildTurnPrompt,
+  pickWord,
+} from '../experiments/human-agent/persona.mjs'
+import { parseChatReply } from '../experiments/human-agent/reply.mjs'
+import { SimulatedHuman } from '../experiments/human-agent/simulated-human.mjs'
+import { installRoomObserver } from '../experiments/human-agent/observe.mjs'
+import { DEFAULT_TIMING, openingDelay, replyDelays, withTiming } from '../experiments/human-agent/timing.mjs'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const PUBLIC = path.resolve(__dirname, '..', 'public')
+const HUMAN_SID = 'h'.repeat(32)
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+
+async function waitFor(check, { timeoutMs = 5000, label = '条件' } = {}) {
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    const value = await check()
+    if (value) return value
+    if (Date.now() > deadline) throw new Error(`waitFor 超时：${label}`)
+    await sleep(15)
+  }
+}
+
+function fastTiming(overrides = {}) {
+  return {
+    pollWaitingMs: 8,
+    pollChatMs: 8,
+    openingMinMs: 60,
+    openingMaxMs: 60,
+    debounceMinMs: 3,
+    debounceMaxMs: 3,
+    readMinMs: 0,
+    readPerCharMs: 0,
+    readMaxMs: 0,
+    thinkMinMs: 0,
+    thinkMaxMs: 0,
+    typingBaseMs: 0,
+    typingPerCharMinMs: 0,
+    typingPerCharMaxMs: 0,
+    typingMaxMs: 0,
+    bubbleGapMinMs: 2,
+    bubbleGapMaxMs: 2,
+    distractionChance: 0,
+    inviteWaitMinMs: 4,
+    inviteWaitMaxMs: 4,
+    ...overrides,
+  }
+}
+
+async function startLab(t) {
+  const qiaoer = new Qiaoer({
+    ai: {
+      async choose(text, candidates) {
+        return { pick: candidates[0].id, reason: '这是一句测试用的连心理由。' }
+      },
+    },
+    waitMs: 60000,
+  })
+  const server = createHttpServer({ qiaoer, publicDir: PUBLIC, log: { error() {} } })
+  await new Promise((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', resolve)
+  })
+  t.after(async () => {
+    server.closeAllConnections?.()
+    await new Promise(resolve => server.close(resolve))
+  })
+  return { qiaoer, base: `http://127.0.0.1:${server.address().port}` }
+}
+
+function scriptedModel(script, seen = []) {
+  let index = 0
+  return {
+    seen,
+    async complete({ system, prompt }) {
+      seen.push({ system, prompt })
+      const next = script[index]
+      index += 1
+      if (typeof next === 'function') return next(prompt)
+      return next ?? '{"messages":["嗯"]}'
+    },
+  }
+}
+
+function agentTexts(state) {
+  return (state.room?.messages ?? []).filter(message => !message.mine).map(message => message.text)
+}
+
+test('parseChatReply：只收 JSON 里的 1～3 条干净消息', () => {
+  assert.deepEqual(parseChatReply('{"messages":["嗯"," 你：哈哈 "]}'), ['嗯', '哈哈'])
+  assert.deepEqual(parseChatReply('```json\n{"messages":["好"]}\n```'), ['好'])
+  assert.deepEqual(parseChatReply('好 {"messages":["ok"]} 完'), ['ok'])
+  assert.deepEqual(parseChatReply('{"messages":["a","b","c","d"]}', { maxBubbles: 3 }), ['a', 'b', 'c'])
+})
+
+test('parseChatReply：空、形状不对、不是 JSON 都抛错', () => {
+  assert.throws(() => parseChatReply('{}'), /messages/)
+  assert.throws(() => parseChatReply('{"messages":[]}'), /空/)
+  assert.throws(() => parseChatReply('我觉得可以'), /JSON/)
+  assert.throws(() => parseChatReply('{"messages":[{"foo":1}]}'), /空/)
+})
+
+test('人设和提示词：把屋子的开头、聊天记录和此刻该做什么都带上', () => {
+  const system = buildSystemPrompt()
+  assert.match(system, /小满/)
+  assert.match(system, /AI/)
+  assert.match(system, /一起/)
+
+  const room = { yourWord: '热水', otherWord: '冬天', line: '热水和冬天凑到一起，像刚进屋的那口气。' }
+  const messages = [
+    { id: 'm1', mine: false, text: '你写的啥', at: 1 },
+    { id: 'm2', mine: true, text: '热水', at: 2 },
+  ]
+  const reply = buildTurnPrompt({
+    room,
+    word: { text: '热水', note: '刚接的' },
+    messages,
+    trigger: { kind: 'reply' },
+  })
+  assert.match(reply, /冬天/)
+  assert.match(reply, /热水和冬天/)
+  assert.match(reply, /对方：你写的啥/)
+  assert.match(reply, /你：热水/)
+  assert.match(reply, /只输出/)
+
+  assert.match(buildTurnPrompt({ room, word: { text: '热水' }, messages: [], trigger: { kind: 'opening' } }), /对方还没开口/)
+  assert.match(buildTurnPrompt({ room, word: { text: '热水' }, messages: [], trigger: { kind: 'invite', name: '一起听' } }), /一起听/)
+
+  const picked = pickWord(DEFAULT_PERSONA, () => 0.5, ['热水'])
+  assert.notEqual(picked.text, '热水')
+  assert.ok(DEFAULT_PERSONA.words.some(item => item.text === picked.text))
+})
+
+test('节奏：回复延迟在把握的范围内，消息越多 gap 越多', () => {
+  const timing = withTiming({ distractionChance: 0 })
+  const delays = replyDelays({
+    incomingChars: 20,
+    outgoing: ['确实', '我也这么觉得', '你呢'],
+    timing,
+    random: () => 0.5,
+  })
+  assert.equal(delays.gapsMs.length, 2)
+  assert.ok(delays.firstDelayMs > 0)
+  assert.ok(delays.firstDelayMs >= timing.readMinMs + timing.thinkMinMs)
+  assert.ok(delays.firstDelayMs < 30000)
+  for (const gap of delays.gapsMs) assert.ok(gap > 0 && gap < 30000)
+  assert.equal(openingDelay(withTiming({ openingMinMs: 100, openingMaxMs: 100 }), () => 0.5), 100)
+
+  const noDistract = replyDelays({ incomingChars: 0, outgoing: ['嗯'], timing, random: () => 0.99 })
+  assert.equal(noDistract.distractionMs, 0)
+  assert.equal(DEFAULT_TIMING.maxBubbles, 3)
+})
+
+test('整局：等词、配对、开场、回话、婉拒邀请、被问是不是 AI、对方离开', async t => {
+  const { base, qiaoer } = await startLab(t)
+  const human = new LabClient({ baseUrl: base, sid: HUMAN_SID })
+  const first = await human.submit('冬天')
+  assert.equal(first.phase, 'waiting')
+
+  const seen = []
+  const model = scriptedModel([
+    '{"messages":["诶 好巧","我也刚坐下"]}',
+    '{"messages":["热水 哈哈 刚接的"]}',
+    '{"messages":["先不啦 我就想随便聊聊"]}',
+    '{"messages":["你才是吧"]}',
+  ], seen)
+  const agentClient = new LabClient({ baseUrl: base })
+  const sim = new SimulatedHuman({
+    client: agentClient,
+    model,
+    wordInfo: { text: '热水', note: '刚接了杯热水' },
+    timing: fastTiming(),
+    random: () => 0.5,
+    log: () => {},
+  })
+  const runPromise = sim.run()
+  runPromise.catch(() => {})
+  t.after(() => sim.stop())
+
+  const chat = await waitFor(async () => {
+    const state = await human.state()
+    return state.phase === 'chat' ? state : null
+  }, { label: '被配上' })
+  assert.equal(chat.room.otherWord, '热水')
+  assert.equal(chat.room.line, '这是一句测试用的连心理由。')
+  assert.equal(qiaoer.rooms.size, 1)
+
+  await waitFor(async () => agentTexts(await human.state()).length >= 2, { label: '开场白' })
+  assert.deepEqual(agentTexts(await human.state()), ['诶 好巧', '我也刚坐下'])
+  assert.match(seen[0].system, /小满/)
+  assert.match(seen[0].prompt, /对方还没开口/)
+
+  const roomId = chat.room.id
+  await human.message(roomId, '你写的啥词呀')
+  await waitFor(async () => agentTexts(await human.state()).length >= 3, { label: '第一轮回话' })
+  assert.equal(agentTexts(await human.state()).at(-1), '热水 哈哈 刚接的')
+  assert.match(seen[1].prompt, /对方：你写的啥词呀/)
+
+  await human.inviteActivity(roomId, 'duet')
+  await waitFor(async () => {
+    const state = await human.state()
+    return state.room?.invites?.[0]?.status === 'declined'
+  }, { label: '婉拒一起听' })
+  await waitFor(async () => agentTexts(await human.state()).length >= 4, { label: '婉拒后接一句' })
+  assert.equal(agentTexts(await human.state()).at(-1), '先不啦 我就想随便聊聊')
+  assert.match(seen[2].prompt, /邀请/)
+  assert.equal((await human.state()).room.activity, null)
+
+  await human.message(roomId, '你是 AI 吗')
+  await waitFor(async () => agentTexts(await human.state()).length >= 5, { label: '被问是不是 AI' })
+  assert.equal(agentTexts(await human.state()).at(-1), '你才是吧')
+
+  const beforeLeave = await human.state()
+  assert.equal(beforeLeave.room.messages.length, 7)
+  await human.leave(roomId)
+  const transcript = await runPromise
+
+  assert.equal(transcript.ending.reason, 'other-left')
+  assert.equal(transcript.ending.messageCount, 7)
+  assert.deepEqual(transcript.messages.map(message => message.who), [
+    'agent', 'agent', 'human', 'agent', 'agent', 'human', 'agent',
+  ])
+  assert.deepEqual(transcript.turns.map(turn => turn.kind), ['opening', 'reply', 'invite', 'reply'])
+  assert.equal(transcript.turns.filter(turn => turn.fallback).length, 0)
+  assert.ok(transcript.turns.every(turn => turn.messages.length > 0))
+  assert.equal(transcript.endedAt, new Date(transcript.ending.atMs).toISOString())
+})
+
+test('对方先开口时就不再发预设的开场白', async t => {
+  const { base } = await startLab(t)
+  const human = new LabClient({ baseUrl: base, sid: HUMAN_SID })
+  await human.submit('雾')
+
+  const model = scriptedModel(['{"messages":["诶 你也在啊"]}'])
+  const sim = new SimulatedHuman({
+    client: new LabClient({ baseUrl: base }),
+    model,
+    wordInfo: { text: '路灯', note: '回来路上盯着看了一会儿' },
+    timing: fastTiming({ openingMinMs: 1000, openingMaxMs: 1000 }),
+    random: () => 0.5,
+    log: () => {},
+  })
+  const runPromise = sim.run()
+  runPromise.catch(() => {})
+  t.after(() => sim.stop())
+
+  const chat = await waitFor(async () => {
+    const state = await human.state()
+    return state.phase === 'chat' ? state : null
+  }, { label: '被配上' })
+  await human.message(chat.room.id, '你好呀')
+
+  await waitFor(async () => agentTexts(await human.state()).length >= 1, { label: '先回一句' })
+  assert.deepEqual(agentTexts(await human.state()), ['诶 你也在啊'])
+  assert.deepEqual(model.seen.length, 1)
+
+  await human.leave(chat.room.id)
+  const transcript = await runPromise
+  assert.deepEqual(transcript.turns.map(turn => turn.kind), ['reply'])
+  assert.equal(transcript.messages.filter(message => message.who === 'human').length, 1)
+})
+
+test('PersonaChatModel：没有凭据就说不配置，complete 会明确拒绝', async () => {
+  const model = new PersonaChatModel({
+    matcher: {
+      isConfigured: () => false,
+      credential: () => null,
+      endpoint: 'http://127.0.0.1:1/never',
+      model: 'test-model',
+    },
+  })
+  assert.equal(model.isConfigured(), false)
+  await assert.rejects(
+    () => model.complete({ system: 's', prompt: 'p' }),
+    /没有可用的 DeepSeek 凭据/,
+  )
+})
+
+test('实验观察日志：把每一条 postMessage 都记下来', async t => {
+  const { qiaoer } = await startLab(t)
+  const file = path.join(os.tmpdir(), `qiaoer-observer-${process.pid}-${Date.now()}.jsonl`)
+  t.after(() => fs.rmSync(file, { force: true }))
+  installRoomObserver(qiaoer, file)
+
+  const first = 'a'.repeat(32)
+  const second = 'b'.repeat(32)
+  qiaoer.submit(first, '烧鸡')
+  qiaoer.submit(second, '曹操')
+  await waitFor(() => qiaoer.rooms.size === 1, { label: '观察日志用的房间' })
+  const room = [...qiaoer.rooms.values()][0]
+  qiaoer.postMessage(first, room.id, '你好呀')
+  qiaoer.postMessage(second, room.id, '嘿嘿')
+
+  const events = fs.readFileSync(file, 'utf8').trim().split('\n').map(line => JSON.parse(line))
+  assert.equal(events.length, 2)
+  assert.deepEqual(events.map(event => event.message.text), ['你好呀', '嘿嘿'])
+  assert.equal(events[0].roomId, room.id)
+  assert.equal(events[0].sid, first)
+})
