@@ -106,6 +106,7 @@ test('parseChatReply：只收 JSON 里的 1～3 条干净消息', () => {
   assert.deepEqual(parseChatReply('```json\n{"messages":["好"]}\n```'), ['好'])
   assert.deepEqual(parseChatReply('好 {"messages":["ok"]} 完'), ['ok'])
   assert.deepEqual(parseChatReply('{"messages":["a","b","c","d"]}', { maxBubbles: 3 }), ['a', 'b', 'c'])
+  assert.deepEqual(parseChatReply('{"messages":["先发这句","后一句不要"]}', { maxBubbles: 1 }), ['先发这句'])
 })
 
 test('parseChatReply：空、形状不对、不是 JSON 都抛错', () => {
@@ -137,6 +138,8 @@ test('人设和提示词：把屋子的开头、聊天记录和此刻该做什�
   assert.match(reply, /对方：你写的啥/)
   assert.match(reply, /你：热水/)
   assert.match(reply, /只输出/)
+  assert.match(reply, /1 条短消息/)
+  assert.match(buildSystemPrompt(), /最多 15 个字/)
 
   assert.match(buildTurnPrompt({ room, word: { text: '热水' }, messages: [], trigger: { kind: 'opening' } }), /对方还没开口/)
   assert.match(buildTurnPrompt({ room, word: { text: '热水' }, messages: [], trigger: { kind: 'invite', name: '一起听' } }), /一起听/)
@@ -163,7 +166,8 @@ test('节奏：回复延迟在把握的范围内，消息越多 gap 越多', () 
 
   const noDistract = replyDelays({ incomingChars: 0, outgoing: ['嗯'], timing, random: () => 0.99 })
   assert.equal(noDistract.distractionMs, 0)
-  assert.equal(DEFAULT_TIMING.maxBubbles, 3)
+  assert.equal(DEFAULT_TIMING.maxBubbles, 1)
+  assert.equal(DEFAULT_TIMING.softBubbleChars, 15)
 })
 
 test('整局：等词、配对、开场、回话、婉拒邀请、被问是不是 AI、对方离开', async t => {
@@ -174,7 +178,7 @@ test('整局：等词、配对、开场、回话、婉拒邀请、被问是不�
 
   const seen = []
   const model = scriptedModel([
-    '{"messages":["诶 好巧","我也刚坐下"]}',
+    '{"messages":["诶 好巧"]}',
     '{"messages":["热水 哈哈 刚接的"]}',
     '{"messages":["先不啦 我就想随便聊聊"]}',
     '{"messages":["你才是吧"]}',
@@ -200,14 +204,14 @@ test('整局：等词、配对、开场、回话、婉拒邀请、被问是不�
   assert.equal(chat.room.line, '这是一句测试用的连心理由。')
   assert.equal(qiaoer.rooms.size, 1)
 
-  await waitFor(async () => agentTexts(await human.state()).length >= 2, { label: '开场白' })
-  assert.deepEqual(agentTexts(await human.state()), ['诶 好巧', '我也刚坐下'])
+  await waitFor(async () => agentTexts(await human.state()).length >= 1, { label: '开场白' })
+  assert.deepEqual(agentTexts(await human.state()), ['诶 好巧'])
   assert.match(seen[0].system, /小满/)
   assert.match(seen[0].prompt, /对方还没开口/)
 
   const roomId = chat.room.id
   await human.message(roomId, '你写的啥词呀')
-  await waitFor(async () => agentTexts(await human.state()).length >= 3, { label: '第一轮回话' })
+  await waitFor(async () => agentTexts(await human.state()).length >= 2, { label: '第一轮回话' })
   assert.equal(agentTexts(await human.state()).at(-1), '热水 哈哈 刚接的')
   assert.match(seen[1].prompt, /对方：你写的啥词呀/)
 
@@ -216,24 +220,24 @@ test('整局：等词、配对、开场、回话、婉拒邀请、被问是不�
     const state = await human.state()
     return state.room?.invites?.[0]?.status === 'declined'
   }, { label: '婉拒一起听' })
-  await waitFor(async () => agentTexts(await human.state()).length >= 4, { label: '婉拒后接一句' })
+  await waitFor(async () => agentTexts(await human.state()).length >= 3, { label: '婉拒后接一句' })
   assert.equal(agentTexts(await human.state()).at(-1), '先不啦 我就想随便聊聊')
   assert.match(seen[2].prompt, /邀请/)
   assert.equal((await human.state()).room.activity, null)
 
   await human.message(roomId, '你是 AI 吗')
-  await waitFor(async () => agentTexts(await human.state()).length >= 5, { label: '被问是不是 AI' })
+  await waitFor(async () => agentTexts(await human.state()).length >= 4, { label: '被问是不是 AI' })
   assert.equal(agentTexts(await human.state()).at(-1), '你才是吧')
 
   const beforeLeave = await human.state()
-  assert.equal(beforeLeave.room.messages.length, 7)
+  assert.equal(beforeLeave.room.messages.length, 6)
   await human.leave(roomId)
   const transcript = await runPromise
 
   assert.equal(transcript.ending.reason, 'other-left')
-  assert.equal(transcript.ending.messageCount, 7)
+  assert.equal(transcript.ending.messageCount, 6)
   assert.deepEqual(transcript.messages.map(message => message.who), [
-    'agent', 'agent', 'human', 'agent', 'agent', 'human', 'agent',
+    'agent', 'human', 'agent', 'agent', 'human', 'agent',
   ])
   assert.deepEqual(transcript.turns.map(turn => turn.kind), ['opening', 'reply', 'invite', 'reply'])
   assert.equal(transcript.turns.filter(turn => turn.fallback).length, 0)

@@ -9,37 +9,39 @@ export const DEFAULT_TIMING = Object.freeze({
   pollWaitingMs: 800,
   pollChatMs: 900,
 
-  openingMinMs: 6500,
-  openingMaxMs: 16000,
+  openingMinMs: 12000,
+  openingMaxMs: 32000,
 
-  debounceMinMs: 700,
-  debounceMaxMs: 1600,
+  debounceMinMs: 1000,
+  debounceMaxMs: 2400,
 
-  readMinMs: 700,
-  readPerCharMs: 45,
-  readMaxMs: 4500,
+  readMinMs: 1100,
+  readPerCharMs: 60,
+  readMaxMs: 6000,
 
-  thinkMinMs: 500,
-  thinkMaxMs: 1800,
+  thinkMinMs: 1200,
+  thinkMaxMs: 3500,
 
-  typingBaseMs: 260,
-  typingPerCharMinMs: 70,
-  typingPerCharMaxMs: 125,
-  typingMaxMs: 7000,
+  typingBaseMs: 500,
+  typingPerCharMinMs: 100,
+  typingPerCharMaxMs: 180,
+  typingMaxMs: 8000,
 
-  bubbleGapMinMs: 350,
-  bubbleGapMaxMs: 1000,
+  bubbleGapMinMs: 800,
+  bubbleGapMaxMs: 2500,
 
-  // 人不是一直盯着屏幕：小概率“走神”多等一会儿。
-  distractionChance: 0.07,
-  distractionMinMs: 3000,
-  distractionMaxMs: 9000,
+  // 人不是一直盯着屏幕：偶尔“走神”多等一会儿。
+  distractionChance: 0.2,
+  distractionMinMs: 5000,
+  distractionMaxMs: 20000,
 
-  inviteWaitMinMs: 3000,
-  inviteWaitMaxMs: 8000,
+  inviteWaitMinMs: 5000,
+  inviteWaitMaxMs: 12000,
 
-  maxBubbles: 3,
-  maxBubbleChars: 180,
+  // 第一轮复盘之后：默认只发一条；超过 15 字就算长，会退回去重写。
+  maxBubbles: 1,
+  maxBubbleChars: 30,
+  softBubbleChars: 15,
 })
 
 export function withTiming(overrides = {}) {

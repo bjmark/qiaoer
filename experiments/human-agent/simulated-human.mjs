@@ -141,19 +141,30 @@ export class SimulatedHuman {
     throw lastError ?? new Error('拿不到状态')
   }
 
-  /** 把模型叫醒，让它按人设写 1～3 条消息；出错时退回一句最普通的话。 */
+  /** 把模型叫醒，让它按人设写一条短消息；太长就退回去重写一次。 */
   async #writeMessages({ prompt, triggerKind }) {
     let lastError = null
     for (let attempt = 1; attempt <= 2; attempt += 1) {
       try {
-        const raw = await this.model.complete({ system: this.systemPrompt, prompt })
+        const attemptPrompt = attempt === 1
+          ? prompt
+          : `${prompt}\n\n（上一次写得太长了。重写：只写 1 条，最多 ${this.timing.softBubbleChars} 个字，别解释。）`
+        const raw = await this.model.complete({ system: this.systemPrompt, prompt: attemptPrompt })
         let messages = parseChatReply(raw, {
           maxBubbles: this.timing.maxBubbles,
           maxBubbleChars: this.timing.maxBubbleChars,
         })
         // 服务器那边的过滤比我们更严；先挡一次，免得整条消息被退回来。
         messages = messages.filter(text => !safetyIssue(text))
-        if (messages.length > 0) return { messages, raw, fallback: false }
+        if (messages.length > 0) {
+          const longest = Math.max(...messages.map(text => [...text].length))
+          if (attempt === 1 && longest > this.timing.softBubbleChars) {
+            lastError = new Error(`太长了（${longest} 字）`)
+            this.log(`这轮没写好（第 ${attempt} 次）：${lastError.message}`)
+            continue
+          }
+          return { messages, raw, fallback: false }
+        }
         lastError = new Error('模型的话被安全过滤全拦了')
       } catch (error) {
         lastError = error
@@ -162,7 +173,7 @@ export class SimulatedHuman {
     }
     const fallbackByKind = {
       opening: ['诶 好巧'],
-      invite: ['先不啦 哈哈哈', '我就想随便聊聊'],
+      invite: ['先不啦'],
       reply: ['嗯嗯'],
       nudge: ['？'],
     }
